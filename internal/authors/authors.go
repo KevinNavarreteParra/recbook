@@ -116,6 +116,31 @@ type Author struct {
 	InCatalog int    // ...of which the library has
 	OnShelf   int    // ...of which are on my shelf
 	Finished  int    // ...of which I finished
+	// FinishedNotInCatalog are the finished works the library doesn't
+	// have, so Finished can be more than InCatalog.
+	FinishedNotInCatalog int
+}
+
+// Counts says how many of the author's books the library has and how
+// many I've finished, and since those count different books, how many of
+// the finished ones the library doesn't have: "3 books in the catalog · 8
+// finished (5 not in the catalog)".
+func (a Author) Counts() string {
+	s := fmt.Sprintf("%d book%s in the catalog", a.InCatalog, pluralS(a.InCatalog))
+	if a.Finished > 0 {
+		s += fmt.Sprintf(" · %d finished", a.Finished)
+		if a.FinishedNotInCatalog > 0 {
+			s += fmt.Sprintf(" (%d not in the catalog)", a.FinishedNotInCatalog)
+		}
+	}
+	return s
+}
+
+func pluralS(n int) string {
+	if n == 1 {
+		return ""
+	}
+	return "s"
 }
 
 // Find returns up to five authors whose name contains every word of name:
@@ -134,7 +159,7 @@ func Find(ctx context.Context, st *store.Store, name string) ([]Author, error) {
 	var out []Author
 	for rows.Next() {
 		var a Author
-		if err := rows.Scan(&a.ID, &a.Name, &a.Works, &a.InCatalog, &a.OnShelf, &a.Finished); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Works, &a.InCatalog, &a.OnShelf, &a.Finished, &a.FinishedNotInCatalog); err != nil {
 			return nil, err
 		}
 		out = append(out, a)
@@ -235,7 +260,7 @@ func Lookup(ctx context.Context, st *store.Store, id string, opts Options) (*Res
 	res := &Result{}
 	a := &res.Author
 	err := st.DB().QueryRowContext(ctx, getSQL, sql.Named("author", id), sql.Named("model", opts.Model)).
-		Scan(&a.ID, &a.Name, &a.Works, &a.InCatalog, &a.OnShelf, &a.Finished, &res.Embedded)
+		Scan(&a.ID, &a.Name, &a.Works, &a.InCatalog, &a.OnShelf, &a.Finished, &a.FinishedNotInCatalog, &res.Embedded)
 	if err != nil {
 		return nil, fmt.Errorf("author %q: %w", id, err)
 	}
@@ -322,7 +347,7 @@ func similar(ctx context.Context, db *sql.DB, args []any) ([]Neighbour, error) {
 		var n Neighbour
 		var b Book
 		dest := slices.Concat(
-			[]any{&n.ID, &n.Name, &n.Works, &n.InCatalog, &n.OnShelf, &n.Finished, &n.Embedded, &n.Similarity},
+			[]any{&n.ID, &n.Name, &n.Works, &n.InCatalog, &n.OnShelf, &n.Finished, &n.FinishedNotInCatalog, &n.Embedded, &n.Similarity},
 			b.fields(),
 			[]any{&b.Similarity})
 		if err := rows.Scan(dest...); err != nil {

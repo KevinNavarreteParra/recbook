@@ -83,7 +83,7 @@ func newAuthorCmd(g *globals) *cobra.Command {
 // the name matched.
 func printAuthor(out io.Writer, res *authors.Result, others []authors.Author) {
 	a := res.Author
-	fmt.Fprintf(out, "%s: %s in the catalog, %d finished\n", a.Name, plural(int64(a.InCatalog), "book"), a.Finished)
+	fmt.Fprintf(out, "%s: %s\n", a.Name, a.Counts())
 	if len(others) > 0 {
 		var names []string
 		for _, o := range others {

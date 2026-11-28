@@ -53,7 +53,7 @@ ranked AS (
     FROM book
 )
 SELECT
-    a.author_id, a.name, a.works, a.in_catalog, a.on_shelf, a.finished,
+    a.author_id, a.name, a.works, a.in_catalog, a.on_shelf, a.finished, a.finished_not_in_catalog,
     r.embedded, r.author_similarity,
     r.work_id, r.title_id, r.title, coalesce(r.author, ''), coalesce(r.narrator, ''), r.duration_min, r.abridged,
     r.available, r.wait_days, r.holds, coalesce(r.url, ''), coalesce(r.tier, ''), r.similarity

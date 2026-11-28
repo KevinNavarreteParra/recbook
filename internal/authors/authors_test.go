@@ -122,9 +122,16 @@ func TestIdentity(t *testing.T) {
 	// Two of Dostoevsky's books are only on my shelf, as "Dostoevsky,
 	// Fyodor"; they still count as his.
 	got = find(t, st, "Dostoevsky, Fyodor")
-	want = Author{ID: "fyodor dostoevsky", Name: "Fyodor Dostoevsky", Works: 3, InCatalog: 1, OnShelf: 3, Finished: 1}
+	// The one I finished, Crime and Punishment, the library doesn't have.
+	want = Author{ID: "fyodor dostoevsky", Name: "Fyodor Dostoevsky", Works: 3, InCatalog: 1, OnShelf: 3, Finished: 1, FinishedNotInCatalog: 1}
 	if got != want {
 		t.Errorf("Dostoevsky = %+v, want %+v", got, want)
+	}
+	if got, want := got.Counts(), "1 book in the catalog · 1 finished (1 not in the catalog)"; got != want {
+		t.Errorf("Dostoevsky's counts = %q, want %q", got, want)
+	}
+	if got, want := find(t, st, "le carre").Counts(), "4 books in the catalog · 1 finished"; got != want {
+		t.Errorf("le Carré's counts = %q, want %q", got, want)
 	}
 
 	for _, nobody := range []string{"anonymous", "professional book nerds", "michael jayston"} {

@@ -29,7 +29,8 @@ SELECT
     count(*)                                   AS works,
     count(*) FILTER (w.in_catalog)             AS in_catalog,
     count(*) FILTER (w.on_shelf)               AS on_shelf,
-    count(*) FILTER (coalesce(s.finished, false)) AS finished
+    count(*) FILTER (coalesce(s.finished, false)) AS finished,
+    count(*) FILTER (coalesce(s.finished, false) AND NOT w.in_catalog) AS finished_not_in_catalog
 FROM display d
 JOIN author_work aw USING (author_id)
 JOIN work w USING (work_id)
