@@ -120,11 +120,13 @@ func availabilityRows(library string, avail []contract.Availability, fetchedAt t
 	}
 }
 
-// StartCrawl records that a crawl of library began, and returns its start
-// time to pass to SaveCatalog and FinishCrawl.
-func (s *Store) StartCrawl(ctx context.Context, library string) (time.Time, error) {
+// StartCrawl records that a crawl of library began, and whether it fetches
+// every title's full record (fetchedAll), and returns its start time to
+// pass to SaveCatalog and FinishCrawl.
+func (s *Store) StartCrawl(ctx context.Context, library string, fetchedAll bool) (time.Time, error) {
 	started := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO crawl (library, started_at) VALUES (?, ?)`, library, started)
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO crawl (library, started_at, fetched_all) VALUES (?, ?, ?)`, library, started, fetchedAll)
 	return started, err
 }
 

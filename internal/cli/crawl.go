@@ -29,7 +29,8 @@ func newCrawlCmd(g *globals) *cobra.Command {
 			"After that, only new titles are fetched in full: for titles already saved,\n" +
 			"the listing gives everything a re-crawl needs (that they're still there,\n" +
 			"and their availability), which halves the requests. --full fetches every\n" +
-			"record again, to pick up changed descriptions or series.",
+			"record again, to pick up changed descriptions or series; the nightly job\n" +
+			"makes one crawl a quarter (`nightly --full-every`) a full one.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if library == "" {
@@ -69,15 +70,17 @@ type crawlOptions struct {
 // crawl fetches the catalog into st. Only a complete crawl is recorded as
 // finished, because the dropped-title diff trusts finished crawls alone.
 func crawl(ctx context.Context, st *store.Store, opts crawlOptions, progress func(overdrive.Progress), out io.Writer) error {
-	started, err := st.StartCrawl(ctx, opts.library)
-	if err != nil {
-		return err
-	}
 	var known map[string]bool
 	if !opts.full {
+		var err error
 		if known, err = st.KnownTitles(ctx, opts.library); err != nil {
 			return err
 		}
+	}
+	// With nothing known, every title is new and so fetched in full.
+	started, err := st.StartCrawl(ctx, opts.library, len(known) == 0)
+	if err != nil {
+		return err
 	}
 	client := overdrive.NewClient(overdrive.Config{Library: opts.library, Formats: opts.formats})
 	errSampled := errors.New("sample complete")

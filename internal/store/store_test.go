@@ -193,6 +193,23 @@ func TestSaveSeenAndSaveAvailability(t *testing.T) {
 	}
 }
 
+func TestCrawlRecordsFetchedAll(t *testing.T) {
+	s := openTest(t)
+	ctx := context.Background()
+	for _, all := range []bool{true, false} {
+		started, err := s.StartCrawl(ctx, "lib", all)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.FinishCrawl(ctx, "lib", started, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := count(t, s, `SELECT count(*) FROM crawl WHERE fetched_all`); got != 1 {
+		t.Errorf("crawls that fetched every record = %d, want 1", got)
+	}
+}
+
 func TestRunScript(t *testing.T) {
 	s := openTest(t)
 	script := `CREATE OR REPLACE TABLE t AS

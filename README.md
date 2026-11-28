@@ -159,9 +159,11 @@ Reading List's each night:
 
 ## Nightly job
 
-`recbook nightly` re-crawls the catalog once a week, and on the other
-nights refreshes availability for the backlog alone (`refresh`: every
-recording of a book I own or want, two requests for ~175 titles). It then
+`recbook nightly` re-crawls the catalog once a week, fetching every record
+in full once a quarter (`--full-every`) so changed descriptions and series
+reach titles already stored. On the other nights it refreshes availability
+for the backlog alone (`refresh`: every recording of a book I own or want,
+two requests for ~175 titles). It then
 looks up descriptions for newly finished books (`enrich`), rebuilds, and
 embeds any new descriptions on the GPU. A systemd user timer starts it at 02:00
 (`make nightly-install`; units in `deploy/systemd`). It does nothing outside

@@ -1,0 +1,32 @@
+package cli
+
+import (
+	"database/sql"
+	"testing"
+	"time"
+)
+
+func TestCrawlPlan(t *testing.T) {
+	now := time.Date(2026, 11, 29, 2, 0, 0, 0, time.UTC)
+	ago := func(days int) sql.NullTime { return sql.NullTime{Time: now.AddDate(0, 0, -days), Valid: true} }
+	never := sql.NullTime{}
+	const week, quarter = 7 * 24 * time.Hour, 90 * 24 * time.Hour
+	tests := []struct {
+		name              string
+		last, lastFull    sql.NullTime
+		wantDue, wantFull bool
+	}{
+		{"never crawled", never, never, true, true},
+		{"crawled this week", ago(3), ago(3), false, false},
+		{"due, full one recent", ago(8), ago(30), true, false},
+		{"due, full one old", ago(8), ago(91), true, true},
+		{"due, never full", ago(8), never, true, true},
+		{"full one old, but not due", ago(2), ago(200), false, false},
+	}
+	for _, tt := range tests {
+		due, full := crawlPlan(tt.last, tt.lastFull, week, quarter, now)
+		if due != tt.wantDue || full != tt.wantFull {
+			t.Errorf("%s: due %v, full %v; want %v, %v", tt.name, due, full, tt.wantDue, tt.wantFull)
+		}
+	}
+}
