@@ -104,7 +104,7 @@ func printAuthor(out io.Writer, res *authors.Result, others []authors.Author) {
 		fmt.Fprintln(tw, "  title\tnarrator\tlength\tavailability\tmine\tlink")
 		for _, b := range res.More {
 			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%s\n", b.Title, b.Narrator, hoursMinutes(b.DurationMin, b.Abridged),
-				availabilityText(b.Available, b.WaitDays, b.Holds), mine(b.Tier), b.URL)
+				availabilityText(b.Available, b.WaitDays, b.Holds, b.AsOf), mine(b.Tier), b.URL)
 		}
 		tw.Flush()
 	}
@@ -132,7 +132,7 @@ func printAuthor(out io.Writer, res *authors.Result, others []authors.Author) {
 		fmt.Fprintf(tw, "  %s (%.2f; %s%s)\n", n.Name, n.Similarity, plural(int64(n.Embedded), "book"), read)
 		for _, b := range n.Books {
 			fmt.Fprintf(tw, "    %s\t%s\t%s\t%s\t%.2f\t%s\n", b.Title, hoursMinutes(b.DurationMin, b.Abridged),
-				availabilityText(b.Available, b.WaitDays, b.Holds), mine(b.Tier), b.Similarity, b.URL)
+				availabilityText(b.Available, b.WaitDays, b.Holds, b.AsOf), mine(b.Tier), b.Similarity, b.URL)
 		}
 	}
 	tw.Flush()

@@ -290,7 +290,7 @@ func ListForYou(ctx context.Context, st *store.Store, opts ListOptions) ([]Rec, 
 		r := Rec{View: Content}
 		var author, narrator, url, tier sql.NullString
 		err := rows.Scan(&r.WorkID, &r.TitleID, &r.Title, &author, &narrator, &r.DurationMin, &r.Abridged,
-			&r.Available, &r.WaitDays, &r.Holds, &url, &tier, &r.Like, &r.Similarity)
+			&r.Available, &r.WaitDays, &r.Holds, &r.AsOf, &url, &tier, &r.Like, &r.Similarity)
 		if err != nil {
 			return nil, w, err
 		}

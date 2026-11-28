@@ -203,6 +203,7 @@ type Book struct {
 	Available   bool
 	WaitDays    sql.NullInt64
 	Holds       sql.NullInt64
+	AsOf        sql.NullTime // when the library gave that availability
 	URL         string
 	Tier        string  // my relation to it, if any
 	Similarity  float64 // for a similar author's book: its cosine with the queried author
@@ -366,5 +367,5 @@ func similar(ctx context.Context, db *sql.DB, args []any) ([]Neighbour, error) {
 // similar.sql select them.
 func (b *Book) fields() []any {
 	return []any{&b.WorkID, &b.TitleID, &b.Title, &b.Author, &b.Narrator, &b.DurationMin, &b.Abridged,
-		&b.Available, &b.WaitDays, &b.Holds, &b.URL, &b.Tier}
+		&b.Available, &b.WaitDays, &b.Holds, &b.AsOf, &b.URL, &b.Tier}
 }

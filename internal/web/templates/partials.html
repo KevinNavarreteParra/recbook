@@ -48,7 +48,7 @@
     <td class="author">{{with .Author}}<a href="/author?name={{.}}">{{.}}</a>{{end}}</td>
     <td class="narrator">{{.Narrator}}</td>
     <td class="len nowrap">{{.Length}}</td>
-    <td class="avail nowrap{{if .Available}} now{{end}}">{{.Availability}}</td>
+    <td class="avail nowrap{{if .Available}} now{{end}}">{{.Availability}}{{with .AsOf}} <span class="sub asof">as of {{.}}</span>{{end}}</td>
     <td class="mine">{{.Mine}}</td>
     <td class="do">
       <a class="more" href="/similar?seed={{.WorkID}}">More like this</a>

@@ -12,7 +12,7 @@ WITH near AS (
 )
 SELECT
     b.work_id, b.title_id, b.title, b.author, b.narrator, b.duration_min, b.abridged,
-    b.available, b.wait_days, b.holds, b.url, s.tier,
+    b.available, b.wait_days, b.holds, b.availability_at, b.url, s.tier,
     n.similarity
 FROM near n
 JOIN borrowable b USING (work_id)

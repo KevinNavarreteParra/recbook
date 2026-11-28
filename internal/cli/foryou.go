@@ -77,7 +77,7 @@ func newForYouCmd(g *globals) *cobra.Command {
 					like = fmt.Sprintf("%s (%s)", r.Like, r.SimilarityText())
 				}
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Title, r.Author,
-					hoursMinutes(r.DurationMin, r.Abridged), availabilityText(r.Available, r.WaitDays, r.Holds),
+					hoursMinutes(r.DurationMin, r.Abridged), availabilityText(r.Available, r.WaitDays, r.Holds, r.AsOf),
 					mine(r.Tier), like, r.URL)
 			}
 			return tw.Flush()

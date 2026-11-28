@@ -63,6 +63,7 @@ type Result struct {
 	Available   bool
 	WaitDays    sql.NullInt64
 	Holds       sql.NullInt64
+	AsOf        sql.NullTime // when the library gave that availability
 	URL         string
 	Tier        string // my relation to it ("T4" owned, "T5" wanted, ...), or ""
 	Score       float64
@@ -92,7 +93,7 @@ func Search(ctx context.Context, st *store.Store, q Query) ([]Result, error) {
 		var r Result
 		var subtitle, author, narrator, url, tier sql.NullString
 		err := rows.Scan(&r.WorkID, &r.TitleID, &r.Title, &subtitle, &author, &narrator, &r.DurationMin, &r.Abridged,
-			&r.Available, &r.WaitDays, &r.Holds, &url, &tier, &r.Score)
+			&r.Available, &r.WaitDays, &r.Holds, &r.AsOf, &url, &tier, &r.Score)
 		if err != nil {
 			return nil, err
 		}

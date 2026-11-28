@@ -112,7 +112,7 @@ func newSimilarCmd(g *globals) *cobra.Command {
 			fmt.Fprintln(tw, "title\tauthor\tlength\tavailability\tmine\tclosest to\tlink")
 			for _, r := range recs {
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s (%s)\t%s\n", r.Title, r.Author,
-					hoursMinutes(r.DurationMin, r.Abridged), availabilityText(r.Available, r.WaitDays, r.Holds),
+					hoursMinutes(r.DurationMin, r.Abridged), availabilityText(r.Available, r.WaitDays, r.Holds, r.AsOf),
 					mine(r.Tier), r.Like, r.SimilarityText(), r.URL)
 			}
 			return tw.Flush()

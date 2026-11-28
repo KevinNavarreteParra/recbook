@@ -202,6 +202,7 @@ type Rec struct {
 	Available   bool
 	WaitDays    sql.NullInt64
 	Holds       sql.NullInt64
+	AsOf        sql.NullTime // when the library gave that availability
 	URL         string
 	Tier        string // my relation to it, if any
 
@@ -535,7 +536,7 @@ func query1(ctx context.Context, db *sql.DB, v View, query string, args []any, e
 		r := Rec{View: v}
 		var author, narrator, url, tier sql.NullString
 		err := rows.Scan(&r.WorkID, &r.TitleID, &r.Title, &author, &narrator, &r.DurationMin, &r.Abridged,
-			&r.Available, &r.WaitDays, &r.Holds, &url, &tier, &r.Similarity)
+			&r.Available, &r.WaitDays, &r.Holds, &r.AsOf, &url, &tier, &r.Similarity)
 		if err != nil {
 			return nil, err
 		}

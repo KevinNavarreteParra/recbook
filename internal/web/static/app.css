@@ -67,6 +67,7 @@ table.results { width: 100%; border-collapse: collapse; }
 .why { font-style: italic; }
 .nowrap { white-space: nowrap; }
 .now { color: var(--ok); font-weight: 600; }
+.asof { display: block; font-weight: normal; }
 .mine { color: var(--muted); }
 .do { min-width: 220px; }
 .more { font-size: 13px; }
@@ -95,5 +96,6 @@ table.results { width: 100%; border-collapse: collapse; }
   .results td.author, .results td.len, .results td.avail, .results td.mine { display: inline; }
   .results td.len::before, .results td.avail::before, .results td.mine::before { content: " · "; color: var(--muted); }
   .results td.mine:empty { display: none; }
+  .results .asof { display: inline; }
   .do { min-width: 0; margin-top: 4px; }
 }

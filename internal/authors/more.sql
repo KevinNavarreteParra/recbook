@@ -2,7 +2,7 @@
 -- haven't finished, most borrowable first, as the backlog sorts.
 SELECT
     b.work_id, b.title_id, b.title, coalesce(b.author, ''), coalesce(b.narrator, ''), b.duration_min, b.abridged,
-    b.available, b.wait_days, b.holds, coalesce(b.url, ''), coalesce(s.tier, '')
+    b.available, b.wait_days, b.holds, b.availability_at, coalesce(b.url, ''), coalesce(s.tier, '')
 FROM author_work aw
 JOIN borrowable b USING (work_id)
 LEFT JOIN work_signal s USING (work_id)

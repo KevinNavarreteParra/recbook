@@ -2,7 +2,7 @@
 -- unit length, so their inner product is the cosine similarity.
 SELECT
     b.work_id, b.title_id, b.title, b.author, b.narrator, b.duration_min, b.abridged,
-    b.available, b.wait_days, b.holds, b.url, s.tier,
+    b.available, b.wait_days, b.holds, b.availability_at, b.url, s.tier,
     list_inner_product(v.vector, $seed::FLOAT[]) AS similarity
 FROM borrowable b
 JOIN work_vector v ON v.model = $model AND v.work_id = b.work_id

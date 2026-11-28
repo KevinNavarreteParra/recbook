@@ -57,7 +57,7 @@ func printResults(out io.Writer, results []search.Result) {
 	fmt.Fprintln(tw, "title\tauthor\tnarrator\tlength\tavailability\tmine\tlink")
 	for _, r := range results {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Title, r.Author, r.Narrator,
-			hoursMinutes(r.DurationMin, r.Abridged), availabilityText(r.Available, r.WaitDays, r.Holds),
+			hoursMinutes(r.DurationMin, r.Abridged), availabilityText(r.Available, r.WaitDays, r.Holds, r.AsOf),
 			mine(r.Tier), r.URL)
 	}
 	tw.Flush()

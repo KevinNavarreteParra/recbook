@@ -2,6 +2,7 @@ package library
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 	"time"
 
@@ -35,12 +36,41 @@ func TestBuildPicksOneRecordingPerWork(t *testing.T) {
 	for _, tt := range tests {
 		var id string
 		var recordings int
-		err := st.DB().QueryRow(`SELECT title_id, recordings FROM borrowable WHERE title = ?`, tt.title).Scan(&id, &recordings)
+		var asOf sql.NullTime
+		err := st.DB().QueryRow(`SELECT title_id, recordings, availability_at FROM borrowable WHERE title = ?`, tt.title).
+			Scan(&id, &recordings, &asOf)
 		if err != nil {
 			t.Fatalf("%s: %v", tt.title, err)
 		}
 		if id != tt.wantID || recordings < 2 {
 			t.Errorf("%s: offered %s of %d recordings, want %s", tt.title, id, recordings, tt.wantID)
+		}
+		if !asOf.Valid || time.Since(asOf.Time) > time.Hour {
+			t.Errorf("%s: availability as of %v, want the demo's load just now", tt.title, asOf)
+		}
+	}
+}
+
+func TestAsOf(t *testing.T) {
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err != nil {
+		t.Skip(err)
+	}
+	now := time.Date(2026, 11, 28, 9, 0, 0, 0, la)
+	tests := []struct {
+		fetched sql.NullTime
+		want    string
+	}{
+		{sql.NullTime{}, ""}, // never fetched
+		{sql.NullTime{Time: now.Add(-23 * time.Hour), Valid: true}, ""},
+		{sql.NullTime{Time: now.Add(-25 * time.Hour), Valid: true}, "Nov 27"},
+		// Stored in UTC, shown in now's zone: 03:00 UTC on Nov 24 is still
+		// Nov 23 in Los Angeles.
+		{sql.NullTime{Time: time.Date(2026, 11, 24, 3, 0, 0, 0, time.UTC), Valid: true}, "Nov 23"},
+	}
+	for _, tt := range tests {
+		if got := AsOf(tt.fetched, now); got != tt.want {
+			t.Errorf("AsOf(%v) = %q, want %q", tt.fetched, got, tt.want)
 		}
 	}
 }

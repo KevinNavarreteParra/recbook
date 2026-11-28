@@ -2,7 +2,7 @@
 -- and leaving out books I've finished since it was made.
 SELECT
     b.work_id, b.title_id, b.title, b.author, b.narrator, b.duration_min, b.abridged,
-    b.available, b.wait_days, b.holds, b.url, s.tier,
+    b.available, b.wait_days, b.holds, b.availability_at, b.url, s.tier,
     f."like", f.similarity
 FROM for_you f
 JOIN borrowable b USING (work_id)

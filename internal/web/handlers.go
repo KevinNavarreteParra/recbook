@@ -9,9 +9,11 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/KevinNavarreteParra/recbook/internal/backlog"
 	"github.com/KevinNavarreteParra/recbook/internal/contract"
+	"github.com/KevinNavarreteParra/recbook/internal/library"
 	"github.com/KevinNavarreteParra/recbook/internal/recommend"
 	"github.com/KevinNavarreteParra/recbook/internal/search"
 )
@@ -64,6 +66,7 @@ type row struct {
 	Length       string
 	Available    bool
 	Availability string
+	AsOf         string // the day the availability is from, when it's over a day old
 	Mine         string // my relation to it: "read", "own", "want", ...
 	Why          string // for recommendations: the closest seed
 	URL          string
@@ -319,7 +322,8 @@ func (s *Server) searchRows(results []search.Result) []row {
 		out = append(out, s.withMark(marks, row{
 			WorkID: r.WorkID, TitleID: r.TitleID, Title: r.Title, Subtitle: r.Subtitle, Author: r.Author,
 			Narrator: r.Narrator, Length: hoursMinutes(r.DurationMin, r.Abridged), Available: r.Available,
-			Availability: availability(r.Available, r.WaitDays, r.Holds), Mine: tierLabel(r.Tier), URL: r.URL,
+			Availability: availability(r.Available, r.WaitDays, r.Holds), AsOf: library.AsOf(r.AsOf, time.Now()),
+			Mine: tierLabel(r.Tier), URL: r.URL,
 		}))
 	}
 	return out
@@ -332,8 +336,8 @@ func (s *Server) recommendRows(recs []recommend.Rec) []row {
 		out = append(out, s.withMark(marks, row{
 			WorkID: r.WorkID, TitleID: r.TitleID, Title: r.Title, Author: r.Author, Narrator: r.Narrator,
 			Length: hoursMinutes(r.DurationMin, r.Abridged), Available: r.Available,
-			Availability: availability(r.Available, r.WaitDays, r.Holds), Mine: tierLabel(r.Tier),
-			Why: why(r), URL: r.URL,
+			Availability: availability(r.Available, r.WaitDays, r.Holds), AsOf: library.AsOf(r.AsOf, time.Now()),
+			Mine: tierLabel(r.Tier), Why: why(r), URL: r.URL,
 		}))
 	}
 	return out
@@ -354,7 +358,8 @@ func (s *Server) backlogRows(entries []backlog.Entry) []row {
 		out = append(out, s.withMark(marks, row{
 			WorkID: e.WorkID, TitleID: e.TitleID, Title: e.Title, Author: e.Author, Narrator: e.Narrator,
 			Length: hoursMinutes(e.DurationMin, e.Abridged), Available: e.Available,
-			Availability: availability(e.Available, e.WaitDays, e.Holds), Mine: tierLabel(e.Tier), URL: e.URL,
+			Availability: availability(e.Available, e.WaitDays, e.Holds), AsOf: library.AsOf(e.AsOf, time.Now()),
+			Mine: tierLabel(e.Tier), URL: e.URL,
 		}))
 	}
 	return out

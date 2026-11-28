@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/KevinNavarreteParra/recbook/internal/authors"
+	"github.com/KevinNavarreteParra/recbook/internal/library"
 )
 
 // authorView is the author page: the author, then the two sections of an
@@ -76,7 +78,8 @@ func (s *Server) authorRows(books []authors.Book, similar bool) []row {
 		rw := row{
 			WorkID: b.WorkID, TitleID: b.TitleID, Title: b.Title, Author: b.Author, Narrator: b.Narrator,
 			Length: hoursMinutes(b.DurationMin, b.Abridged), Available: b.Available,
-			Availability: availability(b.Available, b.WaitDays, b.Holds), Mine: tierLabel(b.Tier), URL: b.URL,
+			Availability: availability(b.Available, b.WaitDays, b.Holds), AsOf: library.AsOf(b.AsOf, time.Now()),
+			Mine: tierLabel(b.Tier), URL: b.URL,
 		}
 		if similar {
 			rw.Why = fmt.Sprintf("%.2f like this author", b.Similarity)

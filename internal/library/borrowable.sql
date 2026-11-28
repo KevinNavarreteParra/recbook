@@ -1,5 +1,7 @@
 -- borrowable: one row per work the library has as an audiobook, holding
--- the single recording to offer and its availability as of the last crawl.
+-- the single recording to offer and its latest availability, and when the
+-- library said so (availability_at): the last crawl, or for the backlog the
+-- last refresh.
 -- A recording in the first of my languages (the variable languages, best
 -- first) beats one in a later language, and any of them beats one in a
 -- language I didn't list. Then the full text beats an abridged or
@@ -18,7 +20,7 @@ WITH recording AS (
         list_filter(ct.creators, lambda c: c.role = 'narrator')[1].name AS narrator,
         ct.language, ct.duration_min, ct.url,
         coalesce(a.available, false) AS available,
-        a.wait_days, a.holds,
+        a.wait_days, a.holds, a.fetched_at AS availability_at,
         -- Not the whole book as written. Labels seen in a real catalog:
         -- "Abridged", "Dramatized"/"Dramatised", "Adapted", "Audio Theater",
         -- "Unabridged Selections", "Unabridged, Young Readers".

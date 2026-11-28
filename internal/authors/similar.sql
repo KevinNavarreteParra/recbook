@@ -29,7 +29,7 @@ book AS (
     SELECT
         n.author_id, n.embedded, n.author_similarity,
         b.work_id, b.title_id, b.title, b.author, b.narrator, b.duration_min, b.abridged,
-        b.available, b.wait_days, b.holds, b.url, s.tier,
+        b.available, b.wait_days, b.holds, b.availability_at, b.url, s.tier,
         -- measured, like the authors, from content_mean
         list_cosine_similarity(list_transform(range(1, len(e.vector) + 1), lambda i: e.vector[i] - c.vector[i]),
                                me.vector) AS similarity
@@ -56,7 +56,7 @@ SELECT
     a.author_id, a.name, a.works, a.in_catalog, a.on_shelf, a.finished, a.finished_not_in_catalog,
     r.embedded, r.author_similarity,
     r.work_id, r.title_id, r.title, coalesce(r.author, ''), coalesce(r.narrator, ''), r.duration_min, r.abridged,
-    r.available, r.wait_days, r.holds, coalesce(r.url, ''), coalesce(r.tier, ''), r.similarity
+    r.available, r.wait_days, r.holds, r.availability_at, coalesce(r.url, ''), coalesce(r.tier, ''), r.similarity
 FROM ranked r
 JOIN author a USING (author_id)
 WHERE r.author_rank <= $authors

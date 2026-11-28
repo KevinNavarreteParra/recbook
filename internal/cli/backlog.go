@@ -4,10 +4,12 @@ import (
 	"database/sql"
 	"fmt"
 	"text/tabwriter"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/KevinNavarreteParra/recbook/internal/backlog"
+	"github.com/KevinNavarreteParra/recbook/internal/library"
 )
 
 func newBacklogCmd(g *globals) *cobra.Command {
@@ -17,7 +19,8 @@ func newBacklogCmd(g *globals) *cobra.Command {
 		Short: "List books I own or want, unfinished, that the library has as audiobooks",
 		Long: "List the books I already meant to read (owned but unfinished, or on a\n" +
 			"to-read list) that the library has as audiobooks, borrowable-now first.\n" +
-			"Availability is as of the last crawl. Run `recbook build` first.",
+			"Availability is as of the last refresh (nightly) or crawl, dated when it's over\n" +
+			"a day old. Run `recbook build` first.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			st, err := g.openStore(cmd.Context())
@@ -40,7 +43,7 @@ func newBacklogCmd(g *globals) *cobra.Command {
 			for _, e := range entries {
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 					e.Tier, e.Title, e.Author, e.Narrator, hoursMinutes(e.DurationMin, e.Abridged),
-					availabilityText(e.Available, e.WaitDays, e.Holds), e.URL)
+					availabilityText(e.Available, e.WaitDays, e.Holds, e.AsOf), e.URL)
 			}
 			return tw.Flush()
 		},
@@ -65,15 +68,20 @@ func hoursMinutes(minutes sql.NullInt64, abridged bool) string {
 }
 
 // availabilityText says when a title can be borrowed.
-func availabilityText(available bool, waitDays, holds sql.NullInt64) string {
+func availabilityText(available bool, waitDays, holds sql.NullInt64, asOf sql.NullTime) string {
+	var s string
 	switch {
 	case available:
-		return "now"
+		s = "now"
 	case waitDays.Valid:
-		return fmt.Sprintf("~%d days (%s)", waitDays.Int64, plural(holds.Int64, "hold"))
+		s = fmt.Sprintf("~%d days (%s)", waitDays.Int64, plural(holds.Int64, "hold"))
 	default:
 		return "unknown"
 	}
+	if day := library.AsOf(asOf, time.Now()); day != "" {
+		s += ", as of " + day
+	}
+	return s
 }
 
 // plural writes a count and a noun, adding an "s" unless the count is 1.
