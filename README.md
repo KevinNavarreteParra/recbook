@@ -44,7 +44,7 @@ go run ./cmd/recbook embed                           # on the GPU; the nightly j
 go run ./cmd/recbook neighbours                      # each book's nearest books, for the graph (minutes)
 
 go run ./cmd/recbook search cold war berlin --available-now
-go run ./cmd/recbook similar --seed "tinker tailor" --seed "red october" --max-wait 14
+go run ./cmd/recbook similar --seed "tinker tailor" --seed "smiley's people" --max-wait 14
 go run ./cmd/recbook similar --seed "tinker tailor" --view genre   # or content; default blend
 go run ./cmd/recbook similar --seed "tinker tailor" --diversity 0.3 # range wider (MMR)
 go run ./cmd/recbook backlog --available-now
