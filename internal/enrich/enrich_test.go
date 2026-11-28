@@ -65,9 +65,18 @@ func TestRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The demo catalog has no blurbs, so none of the four finished books
-	// has a description.
-	if rep.Wanting != 4 {
-		t.Errorf("wanting = %d, want 4", rep.Wanting)
+	// has a description, nor do the books I own or want.
+	if rep.Finished != 4 || rep.Wanting <= rep.Finished {
+		t.Errorf("wanting = %d, %d of them finished; want 4 finished and some owned or wanted", rep.Wanting, rep.Finished)
+	}
+	wants, err := loadWanting(ctx, st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, w := range wants {
+		if w.finished != (i < rep.Finished) {
+			t.Errorf("want %d (%s) finished = %v; finished books should come first", i, w.title, w.finished)
+		}
 	}
 	if rep.Described[contract.RefOpenLibraryWork] != 1 || rep.Described[contract.RefGoogleBooks] != 0 {
 		t.Errorf("described = %v; Open Library's long text should beat Google's thin one", rep.Described)

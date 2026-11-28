@@ -60,14 +60,14 @@ in `data/match_overrides.csv`, and `build` lists matches worth checking in
 `data/review/matches.csv`. There is no CI workflow: run `make check` before
 pushing.
 
-A finished book with no description can't be a seed. `enrich` looks those
-up in Google Books, then Open Library, and saves what it finds as the shelf
-`enrich`; every answer is cached, so each book is asked about once. Google
-Books usually refuses requests without an API key, which can be given in
-`RECBOOK_GOOGLE_BOOKS_KEY`. Keep it as a `pass://` reference in `.env`
-(see `.env.example`) and run through `prun`. The nightly unit does that
-through `deploy/prun-or-run`, which runs the job keyless if `.env` is
-missing or won't resolve.
+A book with no description can't be a seed. `enrich` looks up the ones I've
+finished, own or want (finished first) in Google Books, then Open Library,
+and saves what it finds as the shelf `enrich`; every answer is cached, so
+each book is asked about once. Google Books usually refuses requests without
+an API key, which can be given in `RECBOOK_GOOGLE_BOOKS_KEY`. Keep it as a
+`pass://` reference in `.env` (see `.env.example`) and run through `prun`.
+The nightly unit does that through `deploy/prun-or-run`, which runs the job
+keyless if `.env` is missing or won't resolve.
 
 Results are in the languages I listen in: English, unless `--lang` (or
 `RECBOOK_LANGUAGES`) says `en,es`, say, or `any`. `build` offers each book
@@ -164,7 +164,7 @@ in full once a quarter (`--full-every`) so changed descriptions and series
 reach titles already stored. On the other nights it refreshes availability
 for the backlog alone (`refresh`: every recording of a book I own or want,
 two requests for ~175 titles). It then
-looks up descriptions for newly finished books (`enrich`), rebuilds, and
+looks up descriptions for new books on my shelves (`enrich`), rebuilds, and
 embeds any new descriptions on the GPU. A systemd user timer starts it at 02:00
 (`make nightly-install`; units in `deploy/systemd`). It does nothing outside
 02:00-06:00 and stops when the window closes. It won't start while the GPU

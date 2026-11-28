@@ -18,13 +18,14 @@ import (
 func newEnrichCmd(g *globals) *cobra.Command {
 	return &cobra.Command{
 		Use:   "enrich",
-		Short: "Look up descriptions for finished books that no source describes",
-		Long: "Find the finished books with no description to compare (mostly print books\n" +
-			"the library doesn't carry), and look each up in Google Books, then Open\n" +
-			"Library, by ISBN and then by title and author, at one request a second.\n" +
-			"Every answer is kept, so each book is asked about once; the nightly job\n" +
-			"runs this too. What's found is saved as the shelf \"enrich\": run `recbook\n" +
-			"build` and `recbook embed` afterwards to use it.\n\n" +
+		Short: "Look up descriptions for books I've finished, own or want that no source describes",
+		Long: "Find the books I've finished, own or want with no description to compare\n" +
+			"(mostly print books the library doesn't carry), finished ones first, and\n" +
+			"look each up in Google Books, then Open Library, by ISBN and then by title\n" +
+			"and author, at one request a second. Every answer is kept, so each book is\n" +
+			"asked about once; the nightly job runs this too. What's found is saved as\n" +
+			"the shelf \"enrich\": run `recbook build` and `recbook embed` afterwards to\n" +
+			"use it.\n\n" +
 			"Google Books often refuses requests without an API key; set\n" +
 			"RECBOOK_GOOGLE_BOOKS_KEY to use one. A service that fails is skipped for\n" +
 			"the rest of the run and asked again next time.",
@@ -53,8 +54,8 @@ func enrichSeeds(ctx context.Context, st *store.Store, out io.Writer) error {
 		parts = append(parts, fmt.Sprintf("%s %d", ref, rep.Described[ref]))
 		total += rep.Described[ref]
 	}
-	fmt.Fprintf(out, "enrich: %d finished books had no description; found %d (%s), %d of them thin\n",
-		rep.Wanting, total, strings.Join(parts, ", "), rep.Thin)
+	fmt.Fprintf(out, "enrich: %d books had no description (%d finished); found %d (%s), %d of them thin\n",
+		rep.Wanting, rep.Finished, total, strings.Join(parts, ", "), rep.Thin)
 	fmt.Fprintf(out, "enrich: asked %d questions; the rest were answered from earlier runs\n", rep.Asked)
 	for _, ref := range slices.Sorted(maps.Keys(rep.Failed)) {
 		fmt.Fprintf(out, "enrich: gave up on %s for this run; a later run asks again: %v\n", ref, rep.Failed[ref])

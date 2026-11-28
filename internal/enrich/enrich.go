@@ -1,9 +1,10 @@
-// Package enrich looks up descriptions for the books I've finished that no
-// source describes, so they can be seeds too (spec §3.5). The library
-// describes every book it lends, and Reading List carries Google Books
-// descriptions for most of the rest, but some finished books, mostly print
-// ones the library doesn't carry, have no text to compare, and recommend
-// has to skip them.
+// Package enrich looks up descriptions for the books I've finished, own or
+// want that no source describes, so they can be seeds too (spec §3.5). The
+// library describes every book it lends, and Reading List carries Google
+// Books descriptions for most of the rest, but some, mostly print books the
+// library doesn't carry, have no text to compare, and recommend has to skip
+// them. Finished books matter most, as the seeds of every list built from
+// my history; owned and wanted ones are seeds when I pick them.
 //
 // Google Books is asked first: its descriptions are publisher copy, the
 // same kind of text as the catalog's, and similarity is only fair between
@@ -89,7 +90,8 @@ func Services(googleKey string) []Service {
 
 // Report summarizes a run.
 type Report struct {
-	Wanting   int            // finished books no other source describes
+	Wanting   int            // books no other source describes
+	Finished  int            // ...of which I finished
 	Described map[string]int // of those, how many each service described
 	Thin      int            // described, but only briefly
 	Asked     int            // questions sent this run; the rest were cached
@@ -101,12 +103,13 @@ type Report struct {
 	Failed map[string]error
 }
 
-// want is a finished book without a description.
+// want is a book of mine without a description.
 type want struct {
-	workID int64
-	title  string
-	author string
-	isbns  []string
+	workID   int64
+	finished bool
+	title    string
+	author   string
+	isbns    []string
 }
 
 // queries are the questions to ask about w, in order.
@@ -129,7 +132,7 @@ type run struct {
 	report   Report
 }
 
-// Run looks up a description for every finished book that has none, asking
+// Run looks up a description for every book of mine that has none, asking
 // the services only what the cache can't answer, and replaces the enrich
 // shelf with everything found. An interrupted run leaves the shelf as it
 // was; what it asked stays cached.
@@ -140,6 +143,11 @@ func Run(ctx context.Context, st *store.Store, services []Service) (Report, erro
 		return r.report, err
 	}
 	r.report.Wanting = len(wants)
+	for _, w := range wants {
+		if w.finished {
+			r.report.Finished++
+		}
+	}
 	if r.cache, err = loadCache(ctx, st); err != nil {
 		return r.report, err
 	}
@@ -243,7 +251,7 @@ func loadWanting(ctx context.Context, st *store.Store) ([]want, error) {
 	for rows.Next() {
 		var w want
 		var isbns []any
-		if err := rows.Scan(&w.workID, &w.title, &w.author, &isbns); err != nil {
+		if err := rows.Scan(&w.workID, &w.finished, &w.title, &w.author, &isbns); err != nil {
 			return nil, err
 		}
 		for _, isbn := range isbns {

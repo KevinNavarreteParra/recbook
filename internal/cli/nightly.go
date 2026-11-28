@@ -34,7 +34,8 @@ func newNightlyCmd(g *globals) *cobra.Command {
 			"     fetching every record in full if no crawl has in --full-every (`crawl\n" +
 			"     --full`); otherwise refresh availability for the backlog alone\n" +
 			"     (`recbook refresh`)\n" +
-			"  2. look up descriptions for finished books that have none (`recbook enrich`)\n" +
+			"  2. look up descriptions for books I've finished, own or want that have none\n" +
+			"     (`recbook enrich`)\n" +
 			"  3. rebuild the derived tables, folding in the web app's tracker marks\n" +
 			"  4. embed whatever isn't embedded yet, on the GPU, if it's free\n" +
 			"  5. if it embedded anything, find each book's nearest books again for the\n" +
