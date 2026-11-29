@@ -1,6 +1,32 @@
 # Libby Audiobook Recommender — Spec
 
-*v0.1 · working draft*
+*v0.1 · working draft. The build follows it with the differences below.*
+
+## Status (November 2026)
+
+This spec is the design; the [README](../README.md) is how the build works and what it measures. The build is in Go and DuckDB, not Python and SQLite (§13), and every phase through 5 is built except the reranker and tone tags.
+
+| Phase | State | Notes |
+|---|---|---|
+| 0 | Built | `ingest` (ReadingList, Libby, LibraryThing, or any JSONL) and `build`. T1 is folded into T2 and provenance is dropped (§10). |
+| 0.5 | Built | `backlog` |
+| 1 | Built | About 102k audiobooks. Weekly crawl, once a quarter in full; the backlog's availability nightly. |
+| 2 | Built | `nomic-embed-text` through a local Ollama; seeds fused by reciprocal rank. |
+| 3 | Built | `genre`, `author` and `graph` (PPR) views, `author` queries, MMR. The author view has no subject profile yet (#10), and the graph is a view you ask for (`--view graph`), not part of the default blend. |
+| 4 | Evaluation built; reranker undecided (#14) | `eval` (§11) and the saved query suite (`suite`). |
+| 5 | Web app and nightly job built; tone tags not (#16) | |
+| 6 | Not built (#17) | |
+
+### Where the build differs
+
+- **Stack (§13):** Go, DuckDB, Ollama, htmx and systemd user units. SQL does the data work, each package's beside the Go that runs it.
+- **Data model (§4):** three layers. Contract tables hold what sources reported (`shelf_item`, `shelf_event`, `catalog_title`, `availability`, `crawl`); derived tables are rebuilt from them by every `build` (`work`, `work_signal`, `borrowable`, `author`, ...); caches of slow work survive builds (`embedding`, `description_lookup`).
+- **Labels (§10):** Libby's timeline records only borrows: no returns, renewals or holds. A loan counts as over 21 days after its latest borrow, and a single, never-renewed, unfinished loan is label 0 at low confidence. It mostly means the loan ran out: length alone tells those loans from finished ones better than any similarity does.
+- **Tiers (§10):** T1 is folded into T2, since only one book kept a purchase date that could be ordered against its finish date. Signals use no typed-in date.
+- **Provenance (§10):** dropped. No source records when a book went onto the to-read list, and Reading List clears a book's to-read state once it's started.
+- **Blending (§8):** each seed's ranking in each view is fused by reciprocal rank, so scores never need a common scale; there is no centering or percentile blend. The default weights are content 1 and genre 0.75, the weight `eval` liked best.
+- **Evaluation (§11):** seeds aren't the held-out book's nearest finished books, since choosing them by nearness in one view favours that view. There are two protocols instead: *history*, every other finished book as a seed at once, and *one seed*, the best single one. The baselines are books by authors I've finished, books on the shelves I read most from, and chance.
+- **Interface (§12):** the CLI plus a private web app on the tailnet, which also takes export uploads from my phone.
 
 ## 1. Goal
 
@@ -155,6 +181,8 @@ my_labels       (work_id, label, label_confidence, provenance, signal_tier, seed
 
 `work` is the hub: catalog works and seed-only works share the table, and `source` tells them apart (`catalog`, `seed_only`, `both`).
 
+> **Built differently:** DuckDB, in three layers (contract, derived and cache tables; see Status). The tables above map onto them loosely: `edition` is `catalog_title`, the `my_*` tables are `shelf_item` and `shelf_event` with derived `work_signal`, and `work_text` holds the one text chosen to embed per work.
+
 ## 5. Entity resolution
 
 Needed in four places: catalog editions → work; ReadingList rows → work; Libby timeline rows → work; LibraryThing rows → work.
@@ -301,7 +329,7 @@ Ownership and finishing measure different things. Ownership is **interest before
 
 | Tier | Condition | Reading | Default seed weight |
 |---|---|---|---|
-| T1 | Finished, then **bought afterward**: acquired ≥30 days after the finish date, with neither date flagged `user_batch` or `missing` | Liked it enough to want a copy | 1.5 |
+| T1 *(folded into T2 in the build)* | Finished, then **bought afterward**: acquired ≥30 days after the finish date, with neither date flagged `user_batch` or `missing` | Liked it enough to want a copy | 1.5 |
 | T2 | Owned and finished: the default whenever the order is unknown, which will be most cases | Interest confirmed by the outcome | 1.25 |
 | T3 | Finished, not owned (mostly Libby/audio) | Outcome only | 1.0 |
 | T4 | Owned, not finished | Interest only; **not** a negative. Mostly an unread backlog. | 0.5 (interest profile) / backlog candidate |
@@ -313,6 +341,8 @@ Caveats:
 - **Owned-but-unfinished is not abandonment.** Without a "started" date (LibraryThing `datestarted`, if populated), an unread shelf book is unlabeled. Never label it 0.
 - **Ownership is confounded with format.** I mostly buy print and mostly borrow audio, so "owned" partly means "print." That's fine for seed weighting. As a **reranker feature** it would leak format information, so keep ownership out of the reranker and use it only for seed weights and the interest profile.
 - **Tier weights are guesses.** Calibrate them in §11: check whether T1/T2 seeds give better leave-one-out retrieval than T3 seeds.
+
+> **Built differently:** Libby records no returns, so the "returned early" rows never occur; and provenance is dropped (see Status).
 
 ### First analysis (before any modeling)
 
@@ -333,12 +363,16 @@ Caveats:
 3. **Baselines:** (a) "same author as something I finished"; (b) random catalog books in the same top-level subject.
 4. **Qualitative query suite:** a saved list of 10–15 queries with known expectations (a spy thriller set, a Russian novel set, a single author). Rerun after every change and diff the outputs.
 
+> **Built differently:** leave-one-out runs two protocols, *history* and *one seed*, rather than seeds chosen by nearness, and baseline (b) is the shelves I read most from (see Status). The AUC also gets a "shorter" row, minus the book's length, as a check on what the label means. The query suite is `recbook suite`, over `data/queries.txt`.
+
 ## 12. Interface
 
 - **Phase 1–3:** CLI only; output a table plus a markdown file per query.
 - **Later:** a small server-rendered htmx page served on the home server over Tailscale. Pick seeds with search-as-you-type over my finished list, toggle the view, use sliders for diversity and max wait.
 
 ## 13. Stack
+
+> **Built differently:** Go with DuckDB (cgo driver), Cobra for the CLI, Ollama for embeddings, htmx for the web app, and systemd user units for the nightly job and the web app. Packages live under `internal/`; the README lists them. The plan below is the original one.
 
 - Python, managed with `uv`; `ruff`.
 - `httpx` (crawler), `sqlite3` (stdlib), `polars` (ETL), `numpy` / `scipy.sparse` (vectors, PPR), a local embedding model, `rapidfuzz` (entity resolution).
@@ -371,6 +405,8 @@ libby_recs/
 | 6 *(optional)* | Wikipedia `plot` view; Gutenberg `excerpt` view + classics mode | Classics-mode queries beat `content`-only on a hand-made literature query set |
 
 ## 15. Open questions
+
+Answered so far: the collection is about 102k audiobooks, and Thunder serves only the first 200 pages of a query, so the crawl splits it by duration, maturity and subject. The Libby timeline carries the OverDrive title id and usually an ISBN. Only one owned-and-finished book has a usable order, so T1 is folded into T2. Still open: Google Books coverage (it refuses keyless requests, #5); raw against normalized blurbs, the embedding model and tier weights (#13).
 
 - Collection size, and whether Thunder pages cleanly through the whole thing.
 - Does the Libby timeline carry ISBN or OverDrive id (much easier matching), or only title/author?
