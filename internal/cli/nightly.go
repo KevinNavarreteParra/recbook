@@ -30,7 +30,7 @@ func newNightlyCmd(g *globals) *cobra.Command {
 		Use:   "nightly",
 		Short: "The scheduled job: refresh the catalog, rebuild, embed, within a night window",
 		Long: "Run the nightly upkeep, but only inside --window, stopping when it closes:\n\n" +
-			"  1. crawl the catalog again, if the last crawl is older than --crawl-every,\n" +
+			"  1. crawl the catalog again, if the last crawl started --crawl-every ago,\n" +
 			"     fetching every record in full if no crawl has in --full-every (`crawl\n" +
 			"     --full`); otherwise refresh availability for the backlog alone\n" +
 			"     (`recbook refresh`)\n" +
@@ -150,16 +150,17 @@ func neighboursIfDue(ctx context.Context, st *store.Store, g *globals, embedded 
 	return recommend.BuildForYou(ctx, st, g.languages())
 }
 
-// crawlIfDue runs a crawl when the last finished one is older than every
-// (or there is none), fetching every record in full when the last full one
-// is older than fullEvery, and reports whether it crawled.
+// crawlIfDue runs a crawl when the last finished one started more than
+// every ago (or there is none), fetching every record in full when the
+// last full one started more than fullEvery ago, and reports whether it
+// crawled.
 func crawlIfDue(ctx context.Context, st *store.Store, library string, every, fullEvery time.Duration, out io.Writer) (bool, error) {
 	if library == "" {
 		return false, errors.New("--library is required")
 	}
 	var last, lastFull sql.NullTime
 	err := st.DB().QueryRowContext(ctx,
-		`SELECT max(finished_at), max(finished_at) FILTER (fetched_all)
+		`SELECT max(started_at), max(started_at) FILTER (fetched_all)
 		 FROM crawl WHERE library = ? AND finished_at IS NOT NULL`, library).Scan(&last, &lastFull)
 	if err != nil {
 		return false, err
@@ -184,11 +185,21 @@ func crawlIfDue(ctx context.Context, st *store.Store, library string, every, ful
 }
 
 // crawlPlan says whether a night crawls, given when the last finished crawl
-// and the last finished full one ended (invalid for none), and whether
+// and the last finished full one started (invalid for none), and whether
 // that crawl fetches every record in full. A full crawl waits for a night
 // that crawls anyway, so it never adds a crawl, only makes one longer.
+//
+// Ages are measured from the crawls' starts, less crawlSlack. Measured
+// from the end, a crawl that ended at 02:18 wasn't yet a week old when the
+// job started at 02:00 a week later, so "weekly" crawls came every eight
+// days; and the job's start varies by seconds from night to night.
 func crawlPlan(last, lastFull sql.NullTime, every, fullEvery time.Duration, now time.Time) (due, full bool) {
-	due = !last.Valid || now.Sub(last.Time) >= every
-	full = due && (!lastFull.Valid || now.Sub(lastFull.Time) >= fullEvery)
+	due = !last.Valid || now.Sub(last.Time) >= every-crawlSlack
+	full = due && (!lastFull.Valid || now.Sub(lastFull.Time) >= fullEvery-crawlSlack)
 	return due, full
 }
+
+// crawlSlack is how much younger than --crawl-every (or --full-every) a
+// crawl can be and still count as old enough: less than the day between
+// two nights, more than any night's start varies.
+const crawlSlack = 12 * time.Hour

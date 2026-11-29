@@ -10,6 +10,9 @@ func TestCrawlPlan(t *testing.T) {
 	now := time.Date(2026, 11, 29, 2, 0, 0, 0, time.UTC)
 	ago := func(days int) sql.NullTime { return sql.NullTime{Time: now.AddDate(0, 0, -days), Valid: true} }
 	never := sql.NullTime{}
+	// Last week's crawl started a few seconds later in the night than this
+	// one: a week to the night, but not quite a week.
+	lastWeek := sql.NullTime{Time: now.AddDate(0, 0, -7).Add(30 * time.Second), Valid: true}
 	const week, quarter = 7 * 24 * time.Hour, 90 * 24 * time.Hour
 	tests := []struct {
 		name              string
@@ -22,6 +25,9 @@ func TestCrawlPlan(t *testing.T) {
 		{"due, full one old", ago(8), ago(91), true, true},
 		{"due, never full", ago(8), never, true, true},
 		{"full one old, but not due", ago(2), ago(200), false, false},
+		{"a week to the night", lastWeek, ago(30), true, false},
+		{"last night", ago(1), never, false, false},
+		{"six days ago", ago(6), never, false, false},
 	}
 	for _, tt := range tests {
 		due, full := crawlPlan(tt.last, tt.lastFull, week, quarter, now)
