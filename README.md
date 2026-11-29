@@ -93,8 +93,9 @@ to the ranking.
 It then asks whether resemblance predicts finishing: each book I borrowed
 is scored by how much it resembles the other books I finished, and an AUC
 says how well that tells the borrows I finished from those I didn't. On my
-history it doesn't (every view scores below 0.5), because a Libby loan that
-ran out is mostly a long book, not a dislike: length alone scores 0.65.
+history it hardly does (the graph's 0.53 is the best; content scores 0.47),
+because a Libby loan that ran out is mostly a long book, not a dislike:
+length alone scores 0.66.
 
 `recbook suite` reruns a hand-kept list of queries (`data/queries.txt`),
 checks each against what it should return ("top 20 has 14 subject
@@ -113,8 +114,8 @@ The graph view ([internal/graph](internal/graph)) joins works to their
 authors, series, subjects and narrators, and to each book's 15 nearest
 books in the content view, and ranks books by personalized PageRank: a
 walk from the seed that keeps restarting there. Asked with one seed, it
-ranks held-out books best of the views (hit@10 44% against the blend's
-36%), and without the nearest-book edges it falls to 36%. But much of that
+ranks held-out books best of the views (hit@10 45% against the blend's
+38%), and without the nearest-book edges it fell to 36% when last measured. But much of that
 is more by the seed's author and series, and on the query suite it strays
 (from The Trial to courtroom thrillers), so `similar` keeps the blend and
 takes the graph only with `--view graph`. Finding the nearest-book edges
@@ -126,7 +127,7 @@ hundred seeds by reciprocal rank rewards breadth: the top fills with
 surveys that every seed lists somewhere, and forty-odd philosophy seeds
 vote as one block (0.4% of held-out books in the top 50). Grouping the
 seeds by taste and giving each group its share of places got 6.7%; one
-walk of the graph from every finished book at once gets 9.9%, and its top
+walk of the graph from every finished book at once gets 10.1%, and its top
 30 still spans two dozen shelves, so that's the list. `build` makes it,
 and `foryou` and the web app read it with current availability.
 
