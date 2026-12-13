@@ -194,6 +194,13 @@ func TestRecommendPage(t *testing.T) {
 	if !strings.Contains(page, "like Tinker Tailor Soldier Spy") || !strings.Contains(page, `name="seed" value="`+id+`"`) {
 		t.Errorf("recommendations should say why, and keep the seed chosen:\n%s", page)
 	}
+	// No book here has a Wikipedia text, so classics mode finds nothing,
+	// and says why.
+	page = get(t, ts, "/similar?seed="+id+"&classics=1&before=1900")
+	if !strings.Contains(page, `name="classics" value="1" checked`) || !strings.Contains(page, `<option value="1900" selected>`) ||
+		!strings.Contains(page, "recbook wiki") {
+		t.Errorf("classics mode should stay chosen, and say why it found nothing:\n%s", page)
+	}
 }
 
 func TestForYouPage(t *testing.T) {

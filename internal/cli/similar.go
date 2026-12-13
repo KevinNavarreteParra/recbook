@@ -25,7 +25,9 @@ type similarQuery struct {
 func (q *similarQuery) flags(fs *pflag.FlagSet) {
 	fs.StringArrayVar(&q.seeds, "seed", nil, "a book I want more like (repeatable)")
 	fs.StringArrayVar(&q.avoid, "not", nil, "a book I want less like (repeatable)")
-	fs.StringVar(&q.view, "view", "blend", "compare by content, genre, graph, tone, or a blend")
+	fs.StringVar(&q.view, "view", "", "compare by content, genre, graph, tone, plot, or a blend (default blend, or with --classics the classics blend)")
+	fs.BoolVar(&q.opts.Classics, "classics", false, "classics mode: only books with a Wikipedia article, compared by their plots too")
+	fs.IntVar(&q.opts.Before, "before", 0, "with --classics, only books first published before this year (negative for BCE)")
 	fs.BoolVar(&q.opts.AvailableNow, "available-now", false, "only titles borrowable right now")
 	fs.IntVar(&q.opts.MaxWaitDays, "max-wait", -1, "only titles available within this many days")
 	fs.BoolVar(&q.opts.IncludeRead, "include-read", false, "also recommend books I've finished")
@@ -43,7 +45,17 @@ func (q *similarQuery) run(ctx context.Context, st *store.Store, languages []str
 	if len(q.seeds) == 0 {
 		return nil, nil, fmt.Errorf("give at least one --seed")
 	}
-	blend, err := recommend.ParseView(q.view)
+	if q.opts.Before != 0 && !q.opts.Classics {
+		return nil, nil, fmt.Errorf("--before works with --classics")
+	}
+	view := q.view
+	if view == "" {
+		view = "blend"
+		if q.opts.Classics {
+			view = "classics"
+		}
+	}
+	blend, err := recommend.ParseView(view)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -69,9 +81,14 @@ func newSimilarCmd(g *globals) *cobra.Command {
 			"the library's subjects (genre), or both, fused (blend). Only recordings in\n" +
 			"the --lang languages are recommended. Each seed says where its description\n" +
 			"came from, and each result which seed it's closest to. Needs `recbook\n" +
-			"build` and `recbook embed`.",
+			"build` and `recbook embed`.\n\n" +
+			"--classics recommends only books with a Wikipedia article, and compares\n" +
+			"their plots or summaries as well as their descriptions and subjects\n" +
+			"(--view classics); --before narrows it to books first published before a\n" +
+			"year. Needs `recbook wiki` too.",
 		Example: `  recbook similar --seed "tinker tailor" --seed "red october" --available-now
-  recbook similar --seed "brothers karamazov" --not "da vinci code" --per-author 1`,
+  recbook similar --seed "brothers karamazov" --not "da vinci code" --per-author 1
+  recbook similar --classics --seed "brothers karamazov" --seed "the trial kafka" --before 1950`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -98,6 +115,9 @@ func newSimilarCmd(g *globals) *cobra.Command {
 					note += "; described by " + described(s)
 				case s.TextSource != "":
 					note += "; description by " + described(s) + " not embedded yet"
+				}
+				if q.opts.Views[recommend.Plot] > 0 && !s.Plotted {
+					note += "; no Wikipedia text to compare"
 				}
 				if s.Skipped {
 					note = "nothing to compare in this view, skipped"

@@ -13,7 +13,7 @@
 //     and the held-out book gets the best rank any of them gives it. This
 //     is query by example, with the best query I could have made.
 //
-// The views (content, genre, graph, tone, and their blend) are ranked by the real
+// The views (content, genre, graph, tone, plot, and blends) are ranked by the real
 // recommend code, and under history so is the "for you" list, one walk of
 // the graph from every seed at once (recommend.ForYou). Two
 // baselines and chance rank the same books from the same pool
@@ -30,6 +30,7 @@ import (
 	"database/sql"
 	_ "embed"
 	"fmt"
+	"maps"
 	"math"
 	"runtime"
 	"slices"
@@ -54,7 +55,7 @@ var (
 // it would be the blend.
 var (
 	Protocols = []string{"history", "one seed"}
-	Methods   = []string{"content", "genre", "graph", "tone", "blend", "for you", "same author", "same shelf", "random"}
+	Methods   = []string{"content", "genre", "graph", "tone", "plot", "blend", "blend+plot", "for you", "same author", "same shelf", "random"}
 )
 
 // Cutoffs are the list lengths hit rates are reported at. The CLI shows 20
@@ -63,11 +64,18 @@ var Cutoffs = []int{10, 20, 50}
 
 // Options tune an evaluation run.
 type Options struct {
-	Model      string          // embedding model; default embed.DefaultModel
-	Blend      recommend.Blend // the "blend" method's weights; nil means recommend.DefaultBlend
-	Unweighted bool            // count every seed equally, ignoring tiers
-	PerAuthor  int             // as in recommend.Options; 0 for no cap
-	Diversity  float64         // as in recommend.Options; 0 for none
+	Model string          // embedding model; default embed.DefaultModel
+	Blend recommend.Blend // the "blend" method's weights; nil means recommend.DefaultBlend
+	// PlotBlend is the "blend+plot" method's weights; nil means Blend with
+	// the plot view at recommend.ClassicsBlend's weight.
+	PlotBlend recommend.Blend
+	// Classics evaluates classics mode: only books with a Wikipedia text
+	// are held out, and every method ranks among those alone
+	// (recommend.Options.Classics).
+	Classics   bool
+	Unweighted bool    // count every seed equally, ignoring tiers
+	PerAuthor  int     // as in recommend.Options; 0 for no cap
+	Diversity  float64 // as in recommend.Options; 0 for none
 	// GraphAlpha is the graph walk's restart probability; 0 means
 	// recommend.GraphAlpha.
 	GraphAlpha float64
@@ -175,13 +183,17 @@ func Run(ctx context.Context, st *store.Store, opts Options) (*Report, error) {
 	if opts.Blend == nil {
 		opts.Blend = recommend.DefaultBlend
 	}
+	if opts.PlotBlend == nil {
+		opts.PlotBlend = maps.Clone(opts.Blend)
+		opts.PlotBlend[recommend.Plot] = recommend.ClassicsBlend[recommend.Plot]
+	}
 
-	finished, targets, err := loadFinished(ctx, st, opts.Model)
+	finished, targets, err := loadFinished(ctx, st, opts.Model, opts.Classics)
 	if err != nil {
 		return nil, err
 	}
 	if len(targets) == 0 {
-		return nil, fmt.Errorf("no finished book has a borrowable, embedded recording to hold out (have build and embed run?)")
+		return nil, fmt.Errorf("no finished book has a borrowable, embedded recording to hold out (have build and embed run, and for --classics wiki?)")
 	}
 
 	g, err := graph.Load(ctx, st, opts.Model, graph.DefaultWeights)
@@ -222,9 +234,10 @@ func Run(ctx context.Context, st *store.Store, opts Options) (*Report, error) {
 	return rep, nil
 }
 
-// loadFinished returns the ids of every finished book, and those to hold out.
-func loadFinished(ctx context.Context, st *store.Store, model string) ([]int64, []Target, error) {
-	rows, err := st.DB().QueryContext(ctx, finishedSQL, sql.Named("model", model))
+// loadFinished returns the ids of every finished book, and those to hold
+// out: with classics, only those with a Wikipedia text.
+func loadFinished(ctx context.Context, st *store.Store, model string, classics bool) ([]int64, []Target, error) {
+	rows, err := st.DB().QueryContext(ctx, finishedSQL, sql.Named("model", model), sql.Named("classics", classics))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -263,7 +276,7 @@ func rankViews(ctx context.Context, st *store.Store, finished []int64, targets [
 		every[v] = 1
 	}
 	rankOpts := recommend.Options{Views: every, Model: opts.Model, IncludeRead: true, MaxWaitDays: -1,
-		Graph: g, GraphAlpha: opts.GraphAlpha}
+		Graph: g, GraphAlpha: opts.GraphAlpha, Classics: opts.Classics}
 	rankings, err := recommend.Rank(ctx, st, seeds, nil, rankOpts, recommend.PerSeed+len(finished))
 	if err != nil {
 		return 0, err
@@ -285,10 +298,12 @@ func rankViews(ctx context.Context, st *store.Store, finished []int64, targets [
 	genre, _ := recommend.ParseView("genre")
 	walked, _ := recommend.ParseView("graph") // not "graph", which names the package
 	toned, _ := recommend.ParseView("tone")
+	plotted, _ := recommend.ParseView("plot")
 	for _, m := range []struct {
 		method string
 		blend  recommend.Blend
-	}{{"content", content}, {"genre", genre}, {"graph", walked}, {"tone", toned}, {"blend", opts.Blend}} {
+	}{{"content", content}, {"genre", genre}, {"graph", walked}, {"tone", toned}, {"plot", plotted},
+		{"blend", opts.Blend}, {"blend+plot", opts.PlotBlend}} {
 		weighed := recommend.Weigh(rankings, recommend.Options{Views: m.blend, Unweighted: opts.Unweighted})
 		if len(weighed) == 0 {
 			continue // no seed has this view (no tone tags yet): don't report it
@@ -297,7 +312,7 @@ func rankViews(ctx context.Context, st *store.Store, finished []int64, targets [
 		results.set("one seed", m.method, f.oneSeed(weighed))
 	}
 
-	pool, err := loadPool(ctx, st)
+	pool, err := loadPool(ctx, st, opts.Classics)
 	if err != nil {
 		return 0, err
 	}
@@ -406,10 +421,12 @@ func (f fusion) forYou(g *graph.Graph, seeds []recommend.Seed, pool map[int64]re
 	return out
 }
 
-// loadPool returns every borrowable work, with its author for the
-// per-author cap: what the "for you" walk may recommend.
-func loadPool(ctx context.Context, st *store.Store) (map[int64]recommend.Rec, error) {
-	rows, err := st.DB().QueryContext(ctx, `SELECT work_id, coalesce(author, '') FROM borrowable`)
+// loadPool returns every borrowable work (with classics, every one with a
+// Wikipedia text), with its author for the per-author cap: what the "for
+// you" walk may recommend.
+func loadPool(ctx context.Context, st *store.Store, classics bool) (map[int64]recommend.Rec, error) {
+	rows, err := st.DB().QueryContext(ctx, `SELECT work_id, coalesce(author, '') FROM borrowable
+		WHERE NOT $classics OR work_id IN (SELECT work_id FROM work_plot)`, sql.Named("classics", classics))
 	if err != nil {
 		return nil, err
 	}
@@ -488,7 +505,7 @@ func rankOf(id int64, recs []recommend.Rec) outcome {
 // both protocols, and returns the size of the candidate pool.
 func rankBaselines(ctx context.Context, st *store.Store, targets []Target, opts Options, results outcomes) (int, error) {
 	rows, err := st.DB().QueryContext(ctx, baselinesSQL,
-		sql.Named("model", opts.Model), sql.Named("unweighted", opts.Unweighted))
+		sql.Named("model", opts.Model), sql.Named("unweighted", opts.Unweighted), sql.Named("classics", opts.Classics))
 	if err != nil {
 		return 0, err
 	}

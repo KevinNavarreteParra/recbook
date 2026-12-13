@@ -68,7 +68,7 @@ type borrow struct {
 // graphScores fills in each borrow's graph score: its PageRank in a walk
 // from every finished book but itself, weighted by tier as seeds are.
 func graphScores(ctx context.Context, st *store.Store, g *graph.Graph, borrows []borrow, opts Options) error {
-	finished, _, err := loadFinished(ctx, st, opts.Model)
+	finished, _, err := loadFinished(ctx, st, opts.Model, false)
 	if err != nil {
 		return err
 	}

@@ -46,6 +46,8 @@ var (
 	graphSQL string
 	//go:embed tone_neighbours.sql
 	toneSQL string
+	//go:embed plot_neighbours.sql
+	plotSQL string
 )
 
 // PerSeed is how far down each seed's ranking fusion looks.
@@ -74,10 +76,11 @@ const (
 	Genre               // the library shelves them alike (subject cosine)
 	Graph               // a walk from the seed reaches it often (internal/graph)
 	Tone                // a language model judged their tone alike (internal/tone)
+	Plot                // their Wikipedia plots or summaries read alike (internal/wiki)
 )
 
 // Views are all the views, in order.
-var Views = []View{Content, Genre, Graph, Tone}
+var Views = []View{Content, Genre, Graph, Tone, Plot}
 
 func (v View) String() string {
 	switch v {
@@ -89,6 +92,8 @@ func (v View) String() string {
 		return "graph"
 	case Tone:
 		return "tone"
+	case Plot:
+		return "plot"
 	}
 	return fmt.Sprintf("View(%d)", int(v))
 }
@@ -111,12 +116,23 @@ type Blend map[View]float64
 // gained little (hit@10 at most 40%). It does make the "for you" list.
 var DefaultBlend = Blend{Content: 1, Genre: 0.75}
 
+// ClassicsBlend is classics mode's blend (spec §8): the default blend with
+// the plot view added. Every work classics mode can recommend has a
+// Wikipedia text, so the plot view can compare all of them. Among those
+// works, adding it moved eval's one-seed hit@10 from 64.5% to 66.0% (65.5%
+// at weight 1) and took the literature query set from 44 expected books in
+// the top 20 to 50 (also 50 at weight 1). It stays out of DefaultBlend:
+// over the whole catalog it lifts only the books that have an article.
+var ClassicsBlend = Blend{Content: 1, Genre: 0.75, Plot: 0.5}
+
 // ParseView returns the blend a --view name stands for: one view alone,
-// or "blend" for DefaultBlend.
+// "blend" for DefaultBlend, or "classics" for ClassicsBlend.
 func ParseView(name string) (Blend, error) {
 	switch name {
 	case "blend":
 		return DefaultBlend, nil
+	case "classics":
+		return ClassicsBlend, nil
 	case "content":
 		return Blend{Content: 1}, nil
 	case "genre":
@@ -125,8 +141,10 @@ func ParseView(name string) (Blend, error) {
 		return Blend{Graph: 1}, nil
 	case "tone":
 		return Blend{Tone: 1}, nil
+	case "plot":
+		return Blend{Plot: 1}, nil
 	}
-	return nil, fmt.Errorf("unknown view %q: want content, genre, graph, tone or blend", name)
+	return nil, fmt.Errorf("unknown view %q: want content, genre, graph, tone, plot, blend or classics", name)
 }
 
 // Options are a recommendation request.
@@ -152,6 +170,13 @@ type Options struct {
 	// (tone.ParseTerms); nil keeps every work, tagged or not.
 	Tone []string
 
+	// Classics keeps only works with a Wikipedia text (internal/wiki's
+	// work_plot): classics mode's universe (spec §8). Before, if not 0,
+	// keeps only those first published or written before that year
+	// (negative for BCE), and so drops those whose year isn't known.
+	Classics bool
+	Before   int
+
 	// Graph is the graph view's graph. If the blend uses the graph and
 	// this is nil, Rank loads it, which takes a few seconds; the web app
 	// and the evaluation load it once and pass it in.
@@ -176,6 +201,7 @@ type Seed struct {
 	Embedded bool // it has a description to compare in the content view
 	Shelved  bool // it has subjects to compare in the genre view
 	Toned    bool // it has tone tags to compare in the tone view
+	Plotted  bool // it has a Wikipedia text, embedded, to compare in the plot view
 	Skipped  bool // it has neither in the views asked for, so it was left out
 
 	// TextSource is where the description behind its content vector came
@@ -185,7 +211,8 @@ type Seed struct {
 	// language, so this says why.
 	TextSource, TextLanguage string
 
-	vector []float32
+	vector     []float32
+	plotVector []float32
 }
 
 // Has reports whether s can be compared in view v.
@@ -201,6 +228,8 @@ func (s Seed) Has(v View) bool {
 		return s.Shelved || s.Embedded
 	case Tone:
 		return s.Toned
+	case Plot:
+		return s.Plotted
 	}
 	return false
 }
@@ -310,19 +339,22 @@ func Similar(ctx context.Context, st *store.Store, opts Options) ([]Rec, []Seed,
 }
 
 // LoadSeeds looks up each work as a seed: its name, its tier's weight, its
-// vector in model, if it has one, and whether it has a genre vector.
+// content and plot vectors in model, if it has them, and whether it has a
+// genre vector and a tone.
 func LoadSeeds(ctx context.Context, st *store.Store, model string, ids []int64) ([]Seed, error) {
 	var seeds []Seed
 	for _, id := range ids {
 		s := Seed{WorkID: id}
-		var vector any
+		var vector, plotVector any
 		err := st.DB().QueryRowContext(ctx, seedSQL, sql.Named("model", model), sql.Named("work_id", id)).
-			Scan(&s.Title, &s.Author, &s.Weight, &vector, &s.TextSource, &s.TextLanguage, &s.Shelved, &s.Toned)
+			Scan(&s.Title, &s.Author, &s.Weight, &vector, &s.TextSource, &s.TextLanguage, &s.Shelved, &s.Toned, &plotVector)
 		if err != nil {
 			return nil, fmt.Errorf("seed %d: %w (has `recbook build` run since the last embed?)", id, err)
 		}
 		s.vector = toFloats(vector)
 		s.Embedded = s.vector != nil
+		s.plotVector = toFloats(plotVector)
+		s.Plotted = s.plotVector != nil
 		seeds = append(seeds, s)
 	}
 	return seeds, nil
@@ -505,10 +537,13 @@ func authorKey(credit string) string {
 
 // neighbours runs one seed's ranking in view v: the content view compares
 // the seed's vector with every embedded work's, the genre view the seed's
-// subjects with every shelved work's.
+// subjects with every shelved work's, the plot view its plot's vector with
+// every plot's.
 func neighbours(ctx context.Context, db *sql.DB, v View, s Seed, exclude []int64, opts Options, depth int) ([]Rec, error) {
 	query, args := contentSQL, []any{sql.Named("seed", s.vector), sql.Named("model", opts.Model)}
 	switch v {
+	case Plot:
+		query, args = plotSQL, []any{sql.Named("seed", s.plotVector), sql.Named("model", opts.Model)}
 	case Genre:
 		query, args = genreSQL, []any{sql.Named("seed", s.WorkID)}
 	case Tone:
@@ -545,6 +580,8 @@ func query1(ctx context.Context, db *sql.DB, v View, query string, args []any, e
 		sql.Named("max_wait", opts.MaxWaitDays),
 		sql.Named("languages", languages),
 		sql.Named("tone", list(opts.Tone)),
+		sql.Named("classics", opts.Classics),
+		sql.Named("before", opts.Before),
 		sql.Named("k", depth))...)
 	if err != nil {
 		return nil, err

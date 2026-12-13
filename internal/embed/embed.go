@@ -8,9 +8,10 @@
 // cancelled, or Between returns an error) loses at most one batch, and the
 // next run carries on from there.
 //
-// Both rebuild work_vector, each work's vector (work_vector.sql), which is
-// what queries read: WriteTexts because works are renumbered, Run because
-// works gain vectors.
+// Run also embeds the plots internal/wiki chose (work_plot), into the same
+// cache. Both rebuild work_vector and plot_vector, each work's vectors
+// (work_vector.sql, plot_vector.sql), which are what queries read:
+// WriteTexts because works are renumbered, Run because works gain vectors.
 package embed
 
 import (
@@ -35,6 +36,8 @@ var (
 	pendingSQL string
 	//go:embed work_vector.sql
 	workVectorSQL string
+	//go:embed plot_vector.sql
+	plotVectorSQL string
 )
 
 // DefaultModel and DefaultPrefix are the embedding model and the task
@@ -160,11 +163,23 @@ func Run(ctx context.Context, st *store.Store, e Embedder, opts Options) (Report
 	rep.Left = len(todo) - rep.Embedded
 	if rep.Embedded > 0 {
 		// A cancelled context can't run the rebuild; the next run or build will.
-		if err := st.RunScript(context.WithoutCancel(ctx), workVectorSQL, nil); err != nil {
-			return rep, fmt.Errorf("work vectors: %w", err)
+		if err := BuildVectors(context.WithoutCancel(ctx), st); err != nil {
+			return rep, err
 		}
 	}
 	return rep, nil
+}
+
+// BuildVectors rebuilds work_vector and plot_vector from the texts and the
+// embedding cache.
+func BuildVectors(ctx context.Context, st *store.Store) error {
+	if err := st.RunScript(ctx, workVectorSQL, nil); err != nil {
+		return fmt.Errorf("work vectors: %w", err)
+	}
+	if err := st.RunScript(ctx, plotVectorSQL, nil); err != nil {
+		return fmt.Errorf("plot vectors: %w", err)
+	}
+	return nil
 }
 
 // WriteTexts chooses and cleans each work's text and rebuilds work_text,
@@ -201,7 +216,7 @@ func WriteTexts(ctx context.Context, st *store.Store, languages []string) (Texts
 		}
 		cleaned := blurb.Clean(description)
 		r.text = title + ". " + cleaned
-		r.hash = hash(r.text)
+		r.hash = Hash(r.text)
 		r.thin = blurb.IsThin(cleaned)
 		rows = append(rows, r)
 	}
@@ -229,10 +244,7 @@ func WriteTexts(ctx context.Context, st *store.Store, languages []string) (Texts
 	if err != nil {
 		return t, err
 	}
-	if err := st.RunScript(ctx, workVectorSQL, nil); err != nil {
-		return t, fmt.Errorf("work vectors: %w", err)
-	}
-	return t, nil
+	return t, BuildVectors(ctx, st)
 }
 
 // pending is a text the cache doesn't hold yet.
@@ -255,8 +267,10 @@ func pendingTexts(ctx context.Context, db *sql.DB, model string) ([]pending, err
 	return out, rows.Err()
 }
 
-// hash identifies a text: the first 16 bytes of its SHA-256, in hex.
-func hash(text string) string {
+// Hash identifies a text: the first 16 bytes of its SHA-256, in hex. The
+// embedding cache is keyed by it, so any package with texts to embed
+// (internal/wiki's plots) names them with it too.
+func Hash(text string) string {
 	sum := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(sum[:16])
 }

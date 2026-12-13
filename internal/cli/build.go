@@ -23,6 +23,7 @@ import (
 	"github.com/KevinNavarreteParra/recbook/internal/sources/jsonl"
 	"github.com/KevinNavarreteParra/recbook/internal/store"
 	"github.com/KevinNavarreteParra/recbook/internal/tone"
+	"github.com/KevinNavarreteParra/recbook/internal/wiki"
 )
 
 func newBuildCmd(g *globals) *cobra.Command {
@@ -31,9 +32,10 @@ func newBuildCmd(g *globals) *cobra.Command {
 		Short: "Rebuild works, labels, tiers and the search index from everything ingested",
 		Long: "Rebuild every derived table from the contract tables: match records into\n" +
 			"works, derive dates, labels and tiers, pick the recording to offer for each\n" +
-			"work, weigh each work's subjects for the genre view, and index everything\n" +
-			"for search. Recordings and descriptions in the --lang languages are\n" +
-			"chosen first. Safe to rerun.\n\n" +
+			"work, weigh each work's subjects for the genre view, match works to their\n" +
+			"Wikipedia articles and choose their plots, and index everything for\n" +
+			"search. Recordings and descriptions in the --lang languages are chosen\n" +
+			"first. Safe to rerun.\n\n" +
 			"First it loads the web app's tracker marks and any export uploaded to it\n" +
 			"since that source's last ingest (<data dir>/inbox/<source>), each in\n" +
 			"place of what the source had; otherwise it never changes ingested data.\n\n" +
@@ -85,7 +87,15 @@ func build(ctx context.Context, st *store.Store, g *globals, out io.Writer) erro
 	if err := search.Build(ctx, st); err != nil {
 		return err
 	}
-	// Works were renumbered, so the embedded texts must follow them.
+	// Works were renumbered, so their Wikipedia matches and the embedded
+	// texts must follow them. Plots come first, since WriteTexts rebuilds
+	// both kinds of vector.
+	if _, err := wiki.Match(ctx, st); err != nil {
+		return err
+	}
+	if _, err := wiki.BuildTexts(ctx, st); err != nil {
+		return err
+	}
 	if _, err := embed.WriteTexts(ctx, st, g.languages()); err != nil {
 		return err
 	}

@@ -4,7 +4,7 @@
 
 ## Status (December 2026)
 
-This spec is the design; the [README](../README.md) is how the build works and what it measures. The build is in Go and DuckDB, not Python and SQLite (§13), and every phase through 5 is built; the reranker is dropped.
+This spec is the design; the [README](../README.md) is how the build works and what it measures. The build is in Go and DuckDB, not Python and SQLite (§13), and every phase is built but the reranker, which is dropped, and phase 6's Gutenberg `excerpt` view.
 
 | Phase | State | Notes |
 |---|---|---|
@@ -15,7 +15,7 @@ This spec is the design; the [README](../README.md) is how the build works and w
 | 3 | Built | `genre`, `author` and `graph` (PPR) views, `author` queries, MMR. The author view fuses mean content vectors with subject profiles by reciprocal rank, without PPR author scores, and the graph is a view you ask for (`--view graph`), not part of the default blend. |
 | 4 | Built; reranker dropped (#14) | `eval` (§11) and the saved query suite (`suite`). |
 | 5 | Built | Tone tags come from a hosted model, not a local one, and the `tone` view stays out of the default blend: `eval` found it moved the top 10 by at most five of 307 books and slipped the median rank (#16). |
-| 6 | Not built (#17) | |
+| 6 | Built without Gutenberg (#17) | The `plot` view and classics mode. Classics mode beats `content`-only on a hand-made literature set (50 of 149 expected books in the top 20, against 21), mostly by its universe. The `excerpt` view isn't built: see below. |
 
 ### Where the build differs
 
@@ -28,6 +28,7 @@ This spec is the design; the [README](../README.md) is how the build works and w
 - **Blending (§8):** each seed's ranking in each view is fused by reciprocal rank, so scores never need a common scale; there is no centering or percentile blend. The default weights are content 1 and genre 0.75, the weight `eval` liked best.
 - **Evaluation (§11):** seeds aren't the held-out book's nearest finished books, since choosing them by nearness in one view favours that view. There are two protocols instead: *history*, every other finished book as a seed at once, and *one seed*, the best single one. The baselines are books by authors I've finished, books on the shelves I read most from, and chance.
 - **Tone tags (§6):** an open-weight model hosted on Hugging Face's inference router (Qwen4-35B-A3B, about $7 for the catalog), not a local one: the largest that fits the RTX 2060 would take about 30 hours, and its labels called 55 of 60 books "steady". Six axes of three levels (pace, weight, demand, style, humor, violence) and one to three of fifteen moods. Each axis is scored from the model's token probabilities rather than its label, which is why it must be a model that reports them. Tags are a cache keyed by text (`tone_tag`), turned into each work's scores and terms by every build (`work_tone`), not `subject` rows: the build has no subject table, and the genre view reads the catalog's subjects directly. They're both filters and a view (§15), and the view is outside the default blend.
+- **Classics mode (§3.5, §8):** works are matched to Wikipedia through Wikidata (every book item with an English article, its titles and authors' names, by title and author), not by searching Wikipedia. The text kept is the article's plot section, else a summary-like section, else its introduction, converted from wikitext and cut to 6,000 characters. The universe is every borrowable work with such a text, of any age, and `--before` narrows it by Wikidata's first publication date. The `plot` view joins classics mode's blend at 0.5 of content but stays out of the default blend: over the whole catalog it only lifts books that have an article over books that don't. Gutenberg's `excerpt` view isn't built: about 600 of the library's recordings have a Gutenberg text, 30 of them books I've finished, too few to measure it, and plot summaries, a richer text than blurbs, added little within classics mode.
 - **Interface (§12):** the CLI plus a private web app on the tailnet, which also takes export uploads from my phone.
 
 ## 1. Goal

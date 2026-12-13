@@ -69,7 +69,7 @@
     <td class="avail nowrap{{if .Available}} now{{end}}">{{.Availability}}{{with .AsOf}} <span class="sub asof">as of {{.}}</span>{{end}}</td>
     <td class="mine">{{.Mine}}</td>
     <td class="do">
-      <a class="more" href="/similar?seed={{.WorkID}}">More like this</a>
+      <a class="more" href="/similar?seed={{.WorkID}}{{if $.Classics}}&amp;classics=1{{end}}">More like this</a>
       {{template "actions" .}}
     </td>
   </tr>

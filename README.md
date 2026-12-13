@@ -43,6 +43,7 @@ go run ./cmd/recbook build
 go run ./cmd/recbook embed                           # on the GPU; the nightly job keeps it current
 go run ./cmd/recbook neighbours                      # each book's nearest books, for the graph (minutes)
 go run ./cmd/recbook tone                            # tag each book's tone with a hosted model (paid; see below)
+go run ./cmd/recbook wiki                            # match books to Wikipedia and fetch their plots (see below)
 
 go run ./cmd/recbook search cold war berlin --available-now
 go run ./cmd/recbook similar --seed "tinker tailor" --seed "smiley's people" --max-wait 14
@@ -50,6 +51,7 @@ go run ./cmd/recbook similar --seed "tinker tailor" --view genre   # or content;
 go run ./cmd/recbook similar --seed "tinker tailor" --diversity 0.3 # range wider (MMR)
 go run ./cmd/recbook backlog --available-now
 go run ./cmd/recbook similar --seed "tinker tailor" --tone light,funny   # only books tagged both
+go run ./cmd/recbook similar --classics --seed "brothers karamazov" --before 1900   # classics mode
 go run ./cmd/recbook author le carre                 # more by them, and authors like them
 go run ./cmd/recbook foryou --available-now          # from everything I've finished
 
@@ -103,6 +105,8 @@ length alone scores 0.66.
 checks each against what it should return ("top 20 has 14 subject
 espionage"), and lists the books that entered or left its results since
 the last run. The file's format is in [internal/suite](internal/suite).
+`--file` runs another suite, such as `data/classics-queries.txt` for
+classics mode, and compares it with its own last run.
 
 The views are content (embedded descriptions) and genre (the library's
 subjects, IDF-weighted). `similar` fuses one ranking per seed per view by
@@ -158,6 +162,41 @@ the blend (`eval --tone-weight`, from 0.25 to 1) moved the top 10 by at
 most five of 307 books while the median rank slipped from 20 to 24, so
 it stays out of the default blend: tone is for filtering, not ranking.
 
+Classics mode (`similar --classics`, or the classics box in the web app)
+recommends only books with a Wikipedia article, and compares them by
+their articles as well. `recbook wiki` ([internal/wiki](internal/wiki))
+asks Wikidata, through the QLever SPARQL service, for every book with an
+article on English Wikipedia (about 91,000), with their authors, other
+titles and first publication year, and matches works to them by title
+and author. It fetches each matched article (12,200 of them, fifty to a
+request, about twelve minutes) and keeps its plot section, or failing
+that a summary or contents section, or failing that its introduction:
+7,600 works have a plot, 1,500 an overview and 2,200 only an
+introduction. Those texts are embedded like descriptions and make the
+plot view (`--view plot`), compared only with other plots. Classics
+mode's universe is the 11,065 borrowable works with a text, and its
+blend adds the plot view at 0.5 of content to the default blend.
+`--before 1900` keeps books first published before then (Wikidata's
+earliest publication date; the Republic is -379).
+
+On a hand-made literature set (18 queries, such as Notes from
+Underground and The Brothers Karamazov as seeds, with 149 books a
+reader would expect, written down before any results were seen and
+cut to the unread ones the library lends), classics mode puts 50 in the
+top 20, against 21 for the content view over the whole catalog and 28
+for the default blend. Most of that is the universe: content alone
+among books with a text gets 37 and the default blend 44, and the plot
+view adds the rest. Alone it gets 38: a plot summary says what happens,
+so Animal Farm's nearest plots are Charlotte's Web and other farm
+animals. `eval --classics` holds out the 203 finished books with a text;
+asked with one seed, the blend puts 64.5% of them in the top 10 and the
+blend with plots 66.0% (65.5% at weight 1). Added to the default blend
+over the whole catalog, plots lift that from 38% to 47%, but all of the
+gain is books with an article overtaking books without: none of the 104
+held-out books without one rose and 29 fell. Two thirds of what I've
+finished has an article, against a tenth of the catalog, so the plot
+view stays out of the default blend.
+
 `foryou` recommends from every book I've finished at once. Fusing four
 hundred seeds by reciprocal rank rewards breadth: the top fills with
 surveys that every seed lists somewhere, and forty-odd philosophy seeds
@@ -202,7 +241,9 @@ reach titles already stored. On the other nights it refreshes availability
 for the backlog alone (`refresh`: every recording of a book I own or want,
 two requests for ~175 titles). It then
 looks up descriptions for new books on my shelves (`enrich`), rebuilds,
-embeds any new descriptions on the GPU, and, if `RECBOOK_HF_TOKEN` is set,
+matches new books to Wikipedia and fetches their articles (`wiki`, asking
+Wikidata for the list of books once a quarter), embeds any new
+descriptions and plots on the GPU, and, if `RECBOOK_HF_TOKEN` is set,
 tags their tone (`tone`). A systemd user timer starts it at 02:00
 (`make nightly-install`; units in `deploy/systemd`). It does nothing outside
 02:00-06:00 and stops when the window closes. It won't start while the GPU
@@ -236,7 +277,7 @@ and lists every problem.
 | `signals` | trusted dates, labels, provenance, signal tiers |
 | `library` | the one recording of each work to offer, and its availability |
 | `search` | keyword (BM25) search, and finding works by name |
-| `recommend` | books like a set of seeds, from the content, genre, graph and tone views; the "for you" list |
+| `recommend` | books like a set of seeds, from the content, genre, graph, tone and plot views; classics mode; the "for you" list |
 | `authors` | who wrote what, each author's mean vector and subject profile, and author queries |
 | `eval` | leave-one-out over finished books, against baselines; finish/give-up AUC |
 | `suite` | the saved query suite: its file, checks and run-to-run changes |
@@ -245,6 +286,7 @@ and lists every problem.
 | `polite` | the rate-limited, retrying HTTP client every online service is called through |
 | `blurb`, `embed`, `ollama` | clean descriptions, embed them, run the local model |
 | `tone`, `hf` | tone tags from a language model, and the Hugging Face router it runs on |
+| `wiki` | books from Wikidata, matched to works, and the plots of their Wikipedia articles |
 | `graph` | the graph view: works, authors, series, subjects, narrators and nearest books, walked by personalized PageRank |
 | `nightly` | the night window and GPU guard |
 | `web` | the web app, its tracker and uploads |

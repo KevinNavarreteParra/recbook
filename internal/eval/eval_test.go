@@ -126,8 +126,8 @@ func TestRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Results) != len(Protocols)*(len(Methods)-1)-1 {
-		t.Fatalf("%d results, want one per protocol and method, less tone (nothing is tagged) and one seed's for you", len(rep.Results))
+	if len(rep.Results) != len(Protocols)*(len(Methods)-2)-1 {
+		t.Fatalf("%d results, want one per protocol and method, less tone and plot (nothing has them) and one seed's for you", len(rep.Results))
 	}
 
 	// The theme embedder puts the three le Carré spy novels side by side,
@@ -175,9 +175,49 @@ func TestRunDiversified(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Results) != len(Protocols)*(len(Methods)-1)-1 {
-		t.Fatalf("%d results, want one per protocol and method, less tone (nothing is tagged) and one seed's for you", len(rep.Results))
+	if len(rep.Results) != len(Protocols)*(len(Methods)-2)-1 {
+		t.Fatalf("%d results, want one per protocol and method, less tone and plot (nothing has them) and one seed's for you", len(rep.Results))
 	}
+}
+
+// TestClassics gives three le Carré novels and the Clancy a Wikipedia
+// plot and asks eval about them alone.
+func TestClassics(t *testing.T) {
+	ctx := context.Background()
+	st := setup(t)
+	for title, text := range map[string]string{
+		"Tinker Tailor Soldier Spy":         "Smiley hunts a mole in the Circus among his old agents.",
+		"The Spy Who Came in from the Cold": "A spy is sent into Berlin for the Circus one last time.",
+		"Smiley's People":                   "Smiley's old agents in Berlin bring him one last spy case.",
+		"The Hunt for Red October":          "A submarine captain defects and the navy hunts him.",
+	} {
+		_, err := st.DB().ExecContext(ctx, `
+			INSERT INTO work_plot SELECT work_id, ?, 'plot', ?, ?, 1970 FROM work WHERE title = ?`,
+			title, text, embed.Hash(text), title)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := embed.Run(ctx, st, demo.ThemeEmbedder{}, embed.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := Run(ctx, st, Options{PerAuthor: 3, Classics: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tg := range rep.Targets {
+		if tg.Title != "Tinker Tailor Soldier Spy" && tg.Title != "The Spy Who Came in from the Cold" && tg.Title != "The Hunt for Red October" {
+			t.Errorf("%s has no plot and shouldn't be held out", tg.Title)
+		}
+	}
+	if rep.Pool != 1 {
+		t.Errorf("pool = %d, want Smiley's People, the one unread book with a plot", rep.Pool)
+	}
+	// Each spy novel's plot is nearest the other spy novels'.
+	if r := result(t, rep, "one seed", "plot"); r.MRR == 0 {
+		t.Errorf("one seed / plot found nothing: %+v", r)
+	}
+	result(t, rep, "history", "blend+plot")
 }
 
 func TestAUC(t *testing.T) {

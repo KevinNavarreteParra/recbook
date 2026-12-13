@@ -52,6 +52,17 @@ func (s *Store) writeStaged(ctx context.Context, stages []stage, merge func(tx *
 	return tx.Commit()
 }
 
+// ReplaceTable replaces every row of table with rows, in one transaction:
+// a run that fails partway leaves the table as it was. It suits caches that
+// are fetched whole, such as internal/wiki's list of books.
+func (s *Store) ReplaceTable(ctx context.Context, table string, rows Rows) error {
+	return s.writeStaged(ctx, []stage{{table, rows}}, func(tx *sql.Tx) error {
+		return execAll(ctx, tx,
+			"DELETE FROM "+table,
+			fmt.Sprintf("INSERT INTO %s SELECT * FROM temp.stage_%s", table, table))
+	})
+}
+
 // execAll runs statements in order, stopping at the first error.
 func execAll(ctx context.Context, tx *sql.Tx, statements ...string) error {
 	for _, stmt := range statements {

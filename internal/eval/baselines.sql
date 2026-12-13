@@ -17,12 +17,14 @@ WITH finished AS (
     WHERE finished
 ),
 -- What could be recommended: borrowable works with a vector, as in the
--- content view. Targets are the finished ones; candidates the rest.
+-- content view, and with $classics a Wikipedia text, as in classics mode.
+-- Targets are the finished ones; candidates the rest.
 pool AS (
     SELECT b.work_id
     FROM borrowable b
     JOIN work_text t USING (work_id)
     JOIN embedding e ON e.model = $model AND e.text_hash = t.text_hash
+    WHERE NOT $classics OR b.work_id IN (SELECT work_id FROM work_plot)
 ),
 target AS (
     SELECT f.work_id, f.weight FROM finished f JOIN pool USING (work_id)

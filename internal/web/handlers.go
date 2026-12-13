@@ -27,6 +27,8 @@ type filters struct {
 	IncludeRead  bool   // "read=1"
 	Tone         string // "tone": "", or one of tone.AxisTerms ("fast")
 	Mood         string // "mood": "", or one of tone.Moods ("cozy")
+	Classics     bool   // "classics=1": classics mode, on the recommend page
+	Before       string // "before": with classics, "" or a year ("1900")
 }
 
 func readFilters(q url.Values) filters {
@@ -37,7 +39,25 @@ func readFilters(q url.Values) filters {
 		IncludeRead:  q.Get("read") == "1",
 		Tone:         q.Get("tone"),
 		Mood:         q.Get("mood"),
+		Classics:     q.Get("classics") == "1",
+		Before:       q.Get("before"),
 	}
+}
+
+// view is the blend recommendations use: classics mode's, or the default.
+func (f filters) view() recommend.Blend {
+	if f.Classics {
+		return recommend.ClassicsBlend
+	}
+	return recommend.DefaultBlend
+}
+
+// beforeYear is the year classics mode's books must be older than, or 0.
+func (f filters) beforeYear() int {
+	if year, err := strconv.Atoi(f.Before); err == nil && f.Classics {
+		return year
+	}
+	return 0
 }
 
 // toneTerms are the terms a result's tone must have: the tone and mood
@@ -91,9 +111,10 @@ type row struct {
 
 // rowsView is a results table and what produced it.
 type rowsView struct {
-	Rows    []row
-	Empty   string // shown when there are no rows
-	Caption string
+	Rows     []row
+	Empty    string // shown when there are no rows
+	Caption  string
+	Classics bool // "More like this" stays in classics mode
 }
 
 // page is what every page template gets.
@@ -166,6 +187,7 @@ func (s *Server) recommendPage(w http.ResponseWriter, r *http.Request) {
 			Seeds: ids, AvailableNow: f.AvailableNow, MaxWaitDays: f.maxWaitDays(),
 			IncludeRead: f.IncludeRead, PerAuthor: 3, Diversity: recommend.DefaultDiversity, Limit: 30,
 			Languages: s.languages, Tone: f.toneTerms(), Graph: g,
+			Views: f.view(), Classics: f.Classics, Before: f.beforeYear(),
 		})
 		if err != nil {
 			s.fail(w, err)
@@ -178,7 +200,10 @@ func (s *Server) recommendPage(w http.ResponseWriter, r *http.Request) {
 				skipped = append(skipped, sd.Title)
 			}
 		}
-		view := &rowsView{Rows: s.recommendRows(recs), Empty: "No recommendations with these filters."}
+		view := &rowsView{Rows: s.recommendRows(recs), Empty: "No recommendations with these filters.", Classics: f.Classics}
+		if f.Classics && len(recs) == 0 {
+			view.Empty = "No recommendations with these filters. Classics mode needs the Wikipedia texts that recbook wiki fetches."
+		}
 		if len(skipped) > 0 {
 			view.Caption = "Skipped (nothing to compare): " + strings.Join(skipped, ", ")
 		}

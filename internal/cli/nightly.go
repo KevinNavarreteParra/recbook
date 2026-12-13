@@ -29,7 +29,7 @@ func newNightlyCmd(g *globals) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "nightly",
-		Short: "The scheduled job: refresh the catalog, rebuild, embed, tag, within a night window",
+		Short: "The scheduled job: refresh the catalog, rebuild, fetch plots, embed, tag, within a night window",
 		Long: "Run the nightly upkeep, but only inside --window, stopping when it closes:\n\n" +
 			"  1. crawl the catalog again, if the last crawl started --crawl-every ago,\n" +
 			"     fetching every record in full if no crawl has in --full-every (`crawl\n" +
@@ -38,13 +38,15 @@ func newNightlyCmd(g *globals) *cobra.Command {
 			"  2. look up descriptions for books I've finished, own or want that have none\n" +
 			"     (`recbook enrich`)\n" +
 			"  3. rebuild the derived tables, folding in the web app's tracker marks\n" +
-			"  4. embed whatever isn't embedded yet, on the GPU, if it's free\n" +
-			"  5. if it embedded anything, find each book's nearest books again for the\n" +
+			"  4. fetch Wikipedia plots for books that have an article but no text yet,\n" +
+			"     and every few months the list of such books (`recbook wiki`)\n" +
+			"  5. embed whatever isn't embedded yet, plots too, on the GPU, if it's free\n" +
+			"  6. if it embedded anything, find each book's nearest books again for the\n" +
 			"     graph view (`recbook neighbours`, on the CPU)\n" +
-			"  6. tag the tone of whatever isn't tagged yet, if $" + toneTokenEnv + " is set\n" +
+			"  7. tag the tone of whatever isn't tagged yet, if $" + toneTokenEnv + " is set\n" +
 			"     (`recbook tone`)\n" +
-			"  7. publish the result for the web app\n\n" +
-			"A failed refresh, enrich or tone is reported and the night goes on.\n" +
+			"  8. publish the result for the web app\n\n" +
+			"A failed refresh, enrich, wiki or tone is reported and the night goes on.\n" +
 			"Every step saves as it goes, so whatever a night doesn't finish, the next\n" +
 			"night continues. Outside the window it does nothing. A systemd timer runs\n" +
 			"it (deploy/systemd).",
@@ -94,6 +96,7 @@ func newNightlyCmd(g *globals) *cobra.Command {
 				}},
 				{"enrich", func() error { return goOn("enrich", enrichSeeds(ctx, st, out)) }},
 				{"build", func() error { return build(ctx, st, g, io.Discard) }},
+				{"wiki", func() error { return goOn("wiki", fetchWiki(ctx, st, wikiOptions{}, out)) }},
 				{"embed", func() error {
 					rep, err := embedWorks(ctx, st, g.languages(), emb, out)
 					embedded = rep.Embedded

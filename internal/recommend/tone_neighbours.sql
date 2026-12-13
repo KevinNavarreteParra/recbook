@@ -23,5 +23,6 @@ WHERE NOT list_contains($exclude::BIGINT[], b.work_id)
   AND (b.available OR $max_wait < 0 OR b.wait_days <= $max_wait)
   AND (len($languages::VARCHAR[]) = 0 OR list_contains($languages::VARCHAR[], b.language))
   AND (len($tone::VARCHAR[]) = 0 OR coalesce(list_has_all(list_concat(tn.terms, tn.moods), $tone::VARCHAR[]), false))
+  AND (NOT $classics OR b.work_id IN (SELECT work_id FROM work_plot WHERE $before = 0 OR first_year < $before))
 ORDER BY similarity DESC, len(list_intersect(tn.moods, seed.moods)) DESC, hash(b.work_id)
 LIMIT $k

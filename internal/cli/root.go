@@ -51,6 +51,7 @@ func newRootCmd() *cobra.Command {
 		newRefreshCmd(g),
 		newBuildCmd(g),
 		newEnrichCmd(g),
+		newWikiCmd(g),
 		newBacklogCmd(g),
 		newSearchCmd(g),
 		newSimilarCmd(g),

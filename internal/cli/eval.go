@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/csv"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -20,7 +21,7 @@ func newEvalCmd(g *globals) *cobra.Command {
 	var (
 		opts                     eval.Options
 		genreWeight, graphWeight float64
-		toneWeight               float64
+		toneWeight, plotWeight   float64
 	)
 	cmd := &cobra.Command{
 		Use:   "eval",
@@ -36,9 +37,13 @@ func newEvalCmd(g *globals) *cobra.Command {
 			"of 1/rank. Baselines tie a lot, so theirs are expected values. Then each\n" +
 			"book I borrowed is scored by how much it resembles the other books I\n" +
 			"finished, and AUC says how well that tells the borrows I finished from those\n" +
-			"I gave up on: 0.5 is chance, 1 a perfect split. Each book's\n" +
-			"ranks go to <data dir>/review/loo.csv, to compare runs. Needs `recbook\n" +
-			"build` and `recbook embed`; it reads the database only.",
+			"I gave up on: 0.5 is chance, 1 a perfect split. Each book's ranks go to\n" +
+			"<data dir>/review/loo.csv (loo-classics.csv with --classics), to compare\n" +
+			"runs. Needs `recbook build` and `recbook embed`; it reads the database only.\n\n" +
+			"The plot view compares Wikipedia plots and summaries (`recbook wiki`), and\n" +
+			"blend+plot adds it to the blend at --plot-weight. --classics evaluates\n" +
+			"classics mode: only finished books with a Wikipedia text are held out, and\n" +
+			"every method ranks among the books with one, as `similar --classics` does.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			st, err := g.openStore(cmd.Context())
@@ -50,12 +55,17 @@ func newEvalCmd(g *globals) *cobra.Command {
 			fmt.Fprintln(cmd.ErrOrStderr(), "ranking the catalog against every finished book; this takes a few minutes")
 			opts.Blend = recommend.Blend{recommend.Content: 1, recommend.Genre: genreWeight, recommend.Graph: graphWeight,
 				recommend.Tone: toneWeight}
+			opts.PlotBlend = maps.Clone(opts.Blend)
+			opts.PlotBlend[recommend.Plot] = plotWeight
 			rep, err := eval.Run(cmd.Context(), st, opts)
 			if err != nil {
 				return err
 			}
 
 			out := cmd.OutOrStdout()
+			if opts.Classics {
+				fmt.Fprintln(out, "classics mode: only books with a Wikipedia text, held out and recommended")
+			}
 			fmt.Fprintf(out, "held out %d finished books the library lends, one at a time\n", len(rep.Targets))
 			fmt.Fprintf(out, "seeds    the other finished books with a description or subjects (%d of %d)\n", rep.Seeds, rep.Finished)
 			fmt.Fprintf(out, "pool     %d unread borrowable works\n\n", rep.Pool)
@@ -102,7 +112,11 @@ func newEvalCmd(g *globals) *cobra.Command {
 			}
 			fmt.Fprintln(out)
 
-			file := filepath.Join(g.dataDir(), "review", "loo.csv")
+			name := "loo.csv"
+			if opts.Classics {
+				name = "loo-classics.csv"
+			}
+			file := filepath.Join(g.dataDir(), "review", name)
 			if err := writeRanks(file, rep); err != nil {
 				return err
 			}
@@ -116,6 +130,9 @@ func newEvalCmd(g *globals) *cobra.Command {
 		"the blend's weight for graph, with content at 1")
 	cmd.Flags().Float64Var(&toneWeight, "tone-weight", recommend.DefaultBlend[recommend.Tone],
 		"the blend's weight for tone, with content at 1")
+	cmd.Flags().Float64Var(&plotWeight, "plot-weight", recommend.ClassicsBlend[recommend.Plot],
+		"blend+plot's weight for plot, with content at 1")
+	cmd.Flags().BoolVar(&opts.Classics, "classics", false, "evaluate classics mode: books with a Wikipedia text only")
 	cmd.Flags().Float64Var(&opts.GraphAlpha, "graph-alpha", recommend.GraphAlpha,
 		"the graph walk's restart probability: higher stays nearer the seed")
 	cmd.Flags().BoolVar(&opts.Unweighted, "unweighted", false, "count every seed equally")

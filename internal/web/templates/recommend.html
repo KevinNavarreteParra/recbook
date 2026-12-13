@@ -5,6 +5,17 @@
   {{template "seed-input" false}}
   <div id="seed-options" class="options"></div>
   {{template "filters" .Filters}}
+  <div class="filters">
+    <label><input type="checkbox" name="classics" value="1"{{if .Filters.Classics}} checked{{end}}> classics: only books with a Wikipedia article, compared by their plots too</label>
+    <label>written
+      <select name="before">
+        <option value=""{{if eq .Filters.Before ""}} selected{{end}}>any time</option>
+        <option value="1950"{{if eq .Filters.Before "1950"}} selected{{end}}>before 1950</option>
+        <option value="1900"{{if eq .Filters.Before "1900"}} selected{{end}}>before 1900</option>
+        <option value="1800"{{if eq .Filters.Before "1800"}} selected{{end}}>before 1800</option>
+      </select>
+    </label>
+  </div>
   <button type="submit">Recommend</button>
 </form>
 <div id="results">{{template "results" .Results}}</div>
