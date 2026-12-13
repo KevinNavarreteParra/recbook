@@ -110,6 +110,15 @@ then reorders the top 100 by maximal marginal relevance, trading closeness
 to the seeds for distance from what's already listed; `eval --diversity`
 measures what that costs.
 
+`author` ranks similar authors in the same two views: the mean of their
+books' content vectors, and their subject profile, their books' genre
+vectors summed. The two rankings are fused by reciprocal rank, subjects at
+0.5 of content (`--subject-weight`). Of the ten authors nearest each author
+I've read three or more described books by, 17.8% are others I've read,
+against 14.2% by content alone and 1.7% by chance. It keeps Robert
+Harris's nearest to novelists, where content alone mixes in historians of
+Rome.
+
 The graph view ([internal/graph](internal/graph)) joins works to their
 authors, series, subjects and narrators, and to each book's 15 nearest
 books in the content view, and ranks books by personalized PageRank: a
@@ -200,7 +209,7 @@ and lists every problem.
 | `library` | the one recording of each work to offer, and its availability |
 | `search` | keyword (BM25) search, and finding works by name |
 | `recommend` | books like a set of seeds, from the content and genre views; the "for you" list |
-| `authors` | who wrote what, each author's mean vector, and author queries |
+| `authors` | who wrote what, each author's mean vector and subject profile, and author queries |
 | `eval` | leave-one-out over finished books, against baselines; finish/give-up AUC |
 | `suite` | the saved query suite: its file, checks and run-to-run changes |
 | `backlog` | owned or wanted books the library can lend |

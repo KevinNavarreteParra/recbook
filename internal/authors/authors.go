@@ -1,6 +1,7 @@
 // Package authors is the author view and author queries (spec §6 and §8):
-// who wrote what, each author's typical territory in the content view, and
-// for one author, more of their books and the authors nearest them.
+// who wrote what, each author's typical territory in the content and genre
+// views, and for one author, more of their books and the authors nearest
+// them.
 //
 // An author is a person, not a spelling. Sources write the same name
 // several ways ("John le Carré", "John Le Carre", "le Carré, John"), so
@@ -14,11 +15,13 @@
 //	author_name    the person each name stands for            (Go: textkey.Person)
 //	author_work    each author's works                        (authors.sql)
 //	author         one row per author, with a display name    (authors.sql)
+//	author_genre   each author's subject profile              (subjects.sql)
 //	author_vector  each author's mean content vector          (vectors.sql)
 //
-// author_vector depends on the embeddings as well as the works, and the
-// nightly job embeds after it builds, so embedding refreshes it too
-// (BuildVectors).
+// author_genre is made from the genre view's vectors, so recommend's
+// BuildGenre runs first. author_vector depends on the embeddings as well as
+// the works, and the nightly job embeds after it builds, so embedding
+// refreshes it too (BuildVectors).
 package authors
 
 import (
@@ -38,6 +41,8 @@ var (
 	creditsSQL string
 	//go:embed authors.sql
 	authorsSQL string
+	//go:embed subjects.sql
+	subjectsSQL string
 	//go:embed vectors.sql
 	vectorsSQL string
 	//go:embed find.sql
@@ -51,7 +56,8 @@ var (
 )
 
 // Build rebuilds the author tables. It needs resolve and signals to have
-// run, and the work texts to have been written (embed.WriteTexts).
+// run, the genre view's vectors to have been built (recommend.BuildGenre),
+// and the work texts to have been written (embed.WriteTexts).
 func Build(ctx context.Context, st *store.Store) error {
 	if err := st.RunScript(ctx, creditsSQL, nil); err != nil {
 		return fmt.Errorf("authors: credits: %w", err)
@@ -61,6 +67,9 @@ func Build(ctx context.Context, st *store.Store) error {
 	}
 	if err := st.RunScript(ctx, authorsSQL, nil); err != nil {
 		return fmt.Errorf("authors: %w", err)
+	}
+	if err := st.RunScript(ctx, subjectsSQL, nil); err != nil {
+		return fmt.Errorf("authors: subject profiles: %w", err)
 	}
 	return BuildVectors(ctx, st)
 }
@@ -174,6 +183,20 @@ func Find(ctx context.Context, st *store.Store, name string) ([]Author, error) {
 // queried author's.
 const DefaultMinWorks = 3
 
+// DefaultSubjectWeight is how much the subject profile counts in ranking
+// similar authors, against content's 1 (similar.sql fuses the two by
+// reciprocal rank). It was chosen by asking, for each author I've read with
+// three or more embedded books, how many of their 10 nearest authors I've
+// read too (by chance, 1.7%). Content alone gave 14.2%; subjects at 0.25,
+// 0.5, 0.75 and 1 gave 16.1%, 17.8%, 17.3% and 17.1%, and subjects alone
+// less than content. At 0.5 Kafka's nearest gain Calvino, Gogol and
+// Conrad, Plato's gain Rousseau and Nietzsche over lecturers on Greece,
+// and Robert Harris's lose the historians of Rome.
+const DefaultSubjectWeight = 0.5
+
+// rrfK is the usual constant for reciprocal-rank fusion, as in recommend.
+const rrfK = 60
+
 // Options are an author query.
 type Options struct {
 	Model        string // embedding model; default embed.DefaultModel
@@ -184,6 +207,11 @@ type Options struct {
 	Authors      int    // how many similar authors; 0 means 10
 	PerAuthor    int    // books shown for each similar author; 0 means 3
 	Limit        int    // books in "more by"; 0 means 50
+
+	// SubjectWeight is how much subject profiles count in ranking similar
+	// authors, against content's 1: 0 means DefaultSubjectWeight, and a
+	// negative weight leaves them out.
+	SubjectWeight float64
 
 	// Languages keeps only recordings in these languages (ISO 639-1
 	// codes, "en"); nil keeps every language. A similar author with no
@@ -212,13 +240,25 @@ type Book struct {
 // Neighbour is a similar author and their books nearest the queried one.
 type Neighbour struct {
 	Author
-	Embedded   int     // works their vector averages
-	Similarity float64 // cosine of the two authors' vectors
-	Books      []Book
+	Embedded          int     // works their vector averages
+	Similarity        float64 // cosine of the two authors' content vectors
+	SubjectSimilarity float64 // cosine of their subject profiles; 0 if they share no subject
+	Score             float64 // the two views' rankings fused (similar.sql); nearest first
+	Books             []Book
 	// Spellings are other near authors whose name differs from this one's
 	// by a letter or two in one word: most likely the same person, and so
 	// noted here rather than listed again further down.
 	Spellings []Author
+}
+
+// SimilarityText is how near the neighbour is, for showing: "0.62", the
+// cosine of their content vectors, then "genre 0.48", that of their subject
+// profiles, if they share a subject. The two run on different scales.
+func (n Neighbour) SimilarityText() string {
+	if n.SubjectSimilarity == 0 {
+		return fmt.Sprintf("%.2f", n.Similarity)
+	}
+	return fmt.Sprintf("%.2f, genre %.2f", n.Similarity, n.SubjectSimilarity)
 }
 
 // Result is the answer to an author query: the two sections of spec §8.
@@ -244,6 +284,12 @@ func Lookup(ctx context.Context, st *store.Store, id string, opts Options) (*Res
 	}
 	if opts.MinWorks == 0 {
 		opts.MinWorks = DefaultMinWorks
+	}
+	switch {
+	case opts.SubjectWeight == 0:
+		opts.SubjectWeight = DefaultSubjectWeight
+	case opts.SubjectWeight < 0:
+		opts.SubjectWeight = 0
 	}
 	if opts.Authors == 0 {
 		opts.Authors = 10
@@ -285,6 +331,8 @@ func Lookup(ctx context.Context, st *store.Store, id string, opts Options) (*Res
 	near, err := similar(ctx, st.DB(), slices.Concat(filters, []any{
 		sql.Named("model", opts.Model),
 		sql.Named("min_works", opts.MinWorks),
+		sql.Named("subject_weight", opts.SubjectWeight),
+		sql.Named("rrf_k", rrfK),
 		sql.Named("per_author", opts.PerAuthor),
 		sql.Named("authors", opts.Authors+extraNeighbours),
 		sql.Named("pool", poolFactor*(opts.Authors+extraNeighbours)),
@@ -348,7 +396,8 @@ func similar(ctx context.Context, db *sql.DB, args []any) ([]Neighbour, error) {
 		var n Neighbour
 		var b Book
 		dest := slices.Concat(
-			[]any{&n.ID, &n.Name, &n.Works, &n.InCatalog, &n.OnShelf, &n.Finished, &n.FinishedNotInCatalog, &n.Embedded, &n.Similarity},
+			[]any{&n.ID, &n.Name, &n.Works, &n.InCatalog, &n.OnShelf, &n.Finished, &n.FinishedNotInCatalog,
+				&n.Embedded, &n.Similarity, &n.SubjectSimilarity, &n.Score},
 			b.fields(),
 			[]any{&b.Similarity})
 		if err := rows.Scan(dest...); err != nil {

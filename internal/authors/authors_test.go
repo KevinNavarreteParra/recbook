@@ -12,6 +12,7 @@ import (
 	"github.com/KevinNavarreteParra/recbook/internal/demo"
 	"github.com/KevinNavarreteParra/recbook/internal/embed"
 	"github.com/KevinNavarreteParra/recbook/internal/library"
+	"github.com/KevinNavarreteParra/recbook/internal/recommend"
 	"github.com/KevinNavarreteParra/recbook/internal/resolve"
 	"github.com/KevinNavarreteParra/recbook/internal/signals"
 	"github.com/KevinNavarreteParra/recbook/internal/store"
@@ -41,8 +42,22 @@ var extra = []struct {
 }
 
 // setup loads the demo shelves and catalog plus extra and more, runs the
-// build steps authors needs, and embeds with demo.ThemeEmbedder.
+// build steps authors needs, and embeds with demo.ThemeEmbedder. The demo
+// catalog has no subjects here, so authors have no subject profiles and
+// similar authors are ranked by content alone.
 func setup(t *testing.T, more ...contract.CatalogTitle) *store.Store {
+	t.Helper()
+	return load(t, nil, more...)
+}
+
+// setupShelved is setup with demo.Subjects on the demo catalog's titles,
+// so authors have subject profiles too.
+func setupShelved(t *testing.T, more ...contract.CatalogTitle) *store.Store {
+	t.Helper()
+	return load(t, demo.Subjects, more...)
+}
+
+func load(t *testing.T, subjects map[string][]contract.Subject, more ...contract.CatalogTitle) *store.Store {
 	t.Helper()
 	ctx := context.Background()
 	st, err := store.Open(ctx, "")
@@ -57,6 +72,7 @@ func setup(t *testing.T, more ...contract.CatalogTitle) *store.Store {
 	titles, avail := demo.Catalog()
 	for i := range titles {
 		titles[i].Description = demo.Blurbs[titles[i].ID]
+		titles[i].Subjects = subjects[titles[i].ID]
 	}
 	for _, e := range extra {
 		titles = append(titles, contract.CatalogTitle{
@@ -80,6 +96,9 @@ func setup(t *testing.T, more ...contract.CatalogTitle) *store.Store {
 		t.Fatal(err)
 	}
 	if err := library.Build(ctx, st, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := recommend.BuildGenre(ctx, st); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := embed.Run(ctx, st, demo.ThemeEmbedder{}, embed.Options{}); err != nil {
@@ -234,7 +253,7 @@ func TestLookup(t *testing.T) {
 		if n.ID == "ian fleming" || n.ID == leCarre.ID {
 			t.Errorf("%s shouldn't be similar to le Carré", n.Name)
 		}
-		if i > 0 && n.Similarity > res.Similar[i-1].Similarity {
+		if i > 0 && (n.Score > res.Similar[i-1].Score || n.Similarity > res.Similar[i-1].Similarity) {
 			t.Errorf("similar authors out of order: %+v", res.Similar)
 		}
 		if len(n.Books) == 0 || len(n.Books) > 3 {
@@ -347,5 +366,125 @@ func TestLookupLanguages(t *testing.T) {
 	}
 	if got := books(res, "arturo perez reverte"); got != nil {
 		t.Errorf("Pérez-Reverte has nothing in English, but shows %q", got)
+	}
+}
+
+func TestSubjectProfileIsTheSumOfHisWorksAtUnitLength(t *testing.T) {
+	ctx := context.Background()
+	st := setupShelved(t)
+
+	// le Carré's works' genre vectors summed, computed here.
+	rows, err := st.DB().QueryContext(ctx, `
+		SELECT g.feature, g.weight FROM author_work aw JOIN genre_vector g USING (work_id)
+		WHERE aw.author_id = 'john le carre'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]float64{}
+	for rows.Next() {
+		var feature string
+		var weight float64
+		if err := rows.Scan(&feature, &weight); err != nil {
+			t.Fatal(err)
+		}
+		want[feature] += weight
+	}
+	rows.Close()
+	var norm float64
+	for _, w := range want {
+		norm += w * w
+	}
+	if len(want) == 0 {
+		t.Fatal("le Carré's works have no genre vectors")
+	}
+
+	got := map[string]float64{}
+	rows, err = st.DB().QueryContext(ctx, `SELECT feature, weight FROM author_genre WHERE author_id = 'john le carre'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var feature string
+		var weight float64
+		if err := rows.Scan(&feature, &weight); err != nil {
+			t.Fatal(err)
+		}
+		got[feature] = weight
+	}
+	rows.Close()
+	if len(got) != len(want) {
+		t.Errorf("features = %v, want those of %v", got, want)
+	}
+	for f, w := range want {
+		if math.Abs(got[f]-w/math.Sqrt(norm)) > 1e-9 {
+			t.Errorf("%s = %v, want %v", f, got[f], w/math.Sqrt(norm))
+		}
+	}
+	// Three of his novels are shelved under Espionage, one as Literary.
+	if got["bisac:fiction / thrillers / espionage"] <= got["bisac:fiction / literary"] {
+		t.Errorf("Espionage should weigh most: %v", got)
+	}
+
+	// Every author's profile has unit length.
+	var off int
+	err = st.DB().QueryRowContext(ctx, `
+		SELECT count(*) FROM (SELECT author_id, sum(weight * weight) AS n FROM author_genre GROUP BY author_id)
+		WHERE abs(n - 1) > 1e-9`).Scan(&off)
+	if err != nil || off != 0 {
+		t.Errorf("%d profiles aren't unit length (%v)", off, err)
+	}
+}
+
+// A historian of spies reads more like le Carré than a novelist of spies
+// at sea does, but the novelist is shelved with him and the historian
+// isn't. Content alone ranks the historian nearer; with subjects, the
+// novelist.
+func TestSubjectsRankSimilarAuthors(t *testing.T) {
+	ctx := context.Background()
+	book := func(id, title, author, blurb string, subject string) contract.CatalogTitle {
+		return contract.CatalogTitle{
+			ID: id, Title: title, Description: blurb, Format: contract.Audiobook, Language: "en", DurationMin: 600,
+			Creators: []contract.Creator{{Name: author, Role: contract.Author}},
+			Subjects: []contract.Subject{{Scheme: "bisac", Name: subject}},
+		}
+	}
+	st := setupShelved(t,
+		book("9950", "Berlin Station", "Hannah Historian", "The true story of the spy agents of Berlin.", "History / Europe / Germany"),
+		book("9951", "Agents of the Wall", "Hannah Historian", "Spy agents and their handlers in Berlin.", "History / Europe / Germany"),
+		book("9952", "Silent Running", "Nora Novelist", "A spy aboard a navy submarine in a war at sea.", "Fiction / Thrillers / Espionage"))
+
+	order := func(weight float64) (historian, novelist int, res *Result) {
+		t.Helper()
+		res, err := Lookup(ctx, st, "john le carre", Options{MaxWaitDays: -1, MinWorks: 1, SubjectWeight: weight})
+		if err != nil {
+			t.Fatal(err)
+		}
+		historian = slices.IndexFunc(res.Similar, func(n Neighbour) bool { return n.ID == "hannah historian" })
+		novelist = slices.IndexFunc(res.Similar, func(n Neighbour) bool { return n.ID == "nora novelist" })
+		if historian < 0 || novelist < 0 {
+			t.Fatalf("both should be similar to le Carré: %+v", res.Similar)
+		}
+		return historian, novelist, res
+	}
+
+	historian, novelist, res := order(-1)
+	if historian > novelist {
+		t.Errorf("by content alone, the historian should be nearer: %+v", res.Similar)
+	}
+	if h, n := res.Similar[historian], res.Similar[novelist]; h.Similarity <= n.Similarity {
+		t.Errorf("the historian's books read more like his: %.2f against %.2f", h.Similarity, n.Similarity)
+	}
+
+	historian, novelist, res = order(0) // DefaultSubjectWeight
+	if novelist > historian {
+		t.Errorf("with subjects, the novelist should be nearer: %+v", res.Similar)
+	}
+	if h, n := res.Similar[historian], res.Similar[novelist]; h.SubjectSimilarity != 0 || n.SubjectSimilarity <= 0 {
+		t.Errorf("subject similarities: historian %.2f, novelist %.2f", h.SubjectSimilarity, n.SubjectSimilarity)
+	}
+	for i := 1; i < len(res.Similar); i++ {
+		if res.Similar[i].Score > res.Similar[i-1].Score {
+			t.Errorf("similar authors out of order: %+v", res.Similar)
+		}
 	}
 }

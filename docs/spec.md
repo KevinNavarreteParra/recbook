@@ -12,7 +12,7 @@ This spec is the design; the [README](../README.md) is how the build works and w
 | 0.5 | Built | `backlog` |
 | 1 | Built | About 102k audiobooks. Weekly crawl, once a quarter in full; the backlog's availability nightly. |
 | 2 | Built | `nomic-embed-text` through a local Ollama; seeds fused by reciprocal rank. |
-| 3 | Built | `genre`, `author` and `graph` (PPR) views, `author` queries, MMR. The author view has no subject profile yet (#10), and the graph is a view you ask for (`--view graph`), not part of the default blend. |
+| 3 | Built | `genre`, `author` and `graph` (PPR) views, `author` queries, MMR. The author view fuses mean content vectors with subject profiles by reciprocal rank, without PPR author scores, and the graph is a view you ask for (`--view graph`), not part of the default blend. |
 | 4 | Evaluation built; reranker undecided (#14) | `eval` (§11) and the saved query suite (`suite`). |
 | 5 | Web app and nightly job built; tone tags not (#16) | |
 | 6 | Not built (#17) | |

@@ -27,6 +27,8 @@ func (q *authorQuery) flags(fs *pflag.FlagSet) {
 	fs.IntVar(&q.opts.Authors, "authors", 10, "how many similar authors")
 	fs.IntVar(&q.opts.PerAuthor, "books", 3, "books shown for each similar author")
 	fs.IntVar(&q.opts.MinWorks, "min-works", authors.DefaultMinWorks, "embedded books a similar author needs")
+	fs.Float64Var(&q.opts.SubjectWeight, "subject-weight", authors.DefaultSubjectWeight,
+		"how much being shelved alike counts in ranking similar authors, against reading alike's 1 (0: content alone)")
 	fs.IntVar(&q.opts.Limit, "limit", 50, "show at most this many of the author's own books")
 }
 
@@ -41,6 +43,9 @@ func (q *authorQuery) run(ctx context.Context, st *store.Store, name string, lan
 		return nil, nil, fmt.Errorf("no author matches %q; try their surname alone", name)
 	}
 	q.opts.Languages = languages
+	if q.opts.SubjectWeight == 0 {
+		q.opts.SubjectWeight = -1 // Lookup's word for none; its 0 is the default
+	}
 	res, err := authors.Lookup(ctx, st, found[0].ID, q.opts)
 	return res, found[1:], err
 }
@@ -51,11 +56,12 @@ func newAuthorCmd(g *globals) *cobra.Command {
 		Use:   "author <name>",
 		Short: "More by an author, and the authors most like them",
 		Long: "Show an author's books the library can lend that I haven't finished, most\n" +
-			"borrowable first, and the authors whose books read most like theirs, each\n" +
-			"with the few of their books nearest the author's. Name the author by a few\n" +
-			"words of their name; authors I've read are matched first. Similar authors\n" +
-			"need --min-works embedded books, since one or two say little about an\n" +
-			"author. Needs `recbook build` and `recbook embed`.",
+			"borrowable first, and the authors whose books read most like theirs and are\n" +
+			"shelved most like theirs (--subject-weight), each with the few of their books\n" +
+			"nearest the author's. Name the author by a few words of their name; authors\n" +
+			"I've read are matched first. Similar authors need --min-works embedded\n" +
+			"books, since one or two say little about an author. Needs `recbook build`\n" +
+			"and `recbook embed`.",
 		Example: `  recbook author le carre
   recbook author feynman --available-now --authors 5`,
 		Args: cobra.MinimumNArgs(1),
@@ -129,7 +135,7 @@ func printAuthor(out io.Writer, res *authors.Result, others []authors.Author) {
 			read += "; maybe also credited as " + s.Name
 		}
 		// No tab, so the author's line doesn't widen the title column.
-		fmt.Fprintf(tw, "  %s (%.2f; %s%s)\n", n.Name, n.Similarity, plural(int64(n.Embedded), "book"), read)
+		fmt.Fprintf(tw, "  %s (%s; %s%s)\n", n.Name, n.SimilarityText(), plural(int64(n.Embedded), "book"), read)
 		for _, b := range n.Books {
 			fmt.Fprintf(tw, "    %s\t%s\t%s\t%s\t%.2f\t%s\n", b.Title, hoursMinutes(b.DurationMin, b.Abridged),
 				availabilityText(b.Available, b.WaitDays, b.Holds, b.AsOf), mine(b.Tier), b.Similarity, b.URL)
