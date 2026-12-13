@@ -45,6 +45,7 @@ func newSearchCmd(g *globals) *cobra.Command {
 	cmd.Flags().Float64Var(&maxHours, "max-hours", 0, "at most this long")
 	cmd.Flags().BoolVar(&q.IncludeRead, "include-read", false, "also show books I've finished")
 	cmd.Flags().IntVar(&q.Limit, "limit", 20, "show at most this many")
+	addToneFlag(cmd.Flags(), &q.Tone)
 	return cmd
 }
 
@@ -54,11 +55,11 @@ func printResults(out io.Writer, results []search.Result) {
 		return
 	}
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "title\tauthor\tnarrator\tlength\tavailability\tmine\tlink")
+	fmt.Fprintln(tw, "title\tauthor\tnarrator\tlength\tavailability\tmine\ttone\tlink")
 	for _, r := range results {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Title, r.Author, r.Narrator,
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Title, r.Author, r.Narrator,
 			hoursMinutes(r.DurationMin, r.Abridged), availabilityText(r.Available, r.WaitDays, r.Holds, r.AsOf),
-			mine(r.Tier), r.URL)
+			mine(r.Tier), r.Tone, r.URL)
 	}
 	tw.Flush()
 }

@@ -63,7 +63,7 @@ table.results { width: 100%; border-collapse: collapse; }
 .results th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 6px 8px; }
 .results td { border-bottom: 1px solid var(--line); padding: 8px; vertical-align: top; }
 .results .title a { font-weight: 600; text-decoration: none; }
-.sub, .why { color: var(--muted); font-size: 13px; }
+.sub, .why, .tone { color: var(--muted); font-size: 13px; }
 .why { font-style: italic; }
 .nowrap { white-space: nowrap; }
 .now { color: var(--ok); font-weight: 600; }

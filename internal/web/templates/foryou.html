@@ -5,6 +5,7 @@
     <label><input type="checkbox" name="now" value="1"{{if .Filters.AvailableNow}} checked{{end}}> available now</label>
     {{template "wait-select" .Filters.MaxWait}}
     {{template "length-select" .Filters.Length}}
+    {{template "tone-select" .Filters}}
   </div>
 </form>
 <div id="results">{{template "results" .Results}}</div>

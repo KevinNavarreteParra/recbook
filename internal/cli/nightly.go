@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -28,7 +29,7 @@ func newNightlyCmd(g *globals) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "nightly",
-		Short: "The scheduled job: refresh the catalog, rebuild, embed, within a night window",
+		Short: "The scheduled job: refresh the catalog, rebuild, embed, tag, within a night window",
 		Long: "Run the nightly upkeep, but only inside --window, stopping when it closes:\n\n" +
 			"  1. crawl the catalog again, if the last crawl started --crawl-every ago,\n" +
 			"     fetching every record in full if no crawl has in --full-every (`crawl\n" +
@@ -40,8 +41,10 @@ func newNightlyCmd(g *globals) *cobra.Command {
 			"  4. embed whatever isn't embedded yet, on the GPU, if it's free\n" +
 			"  5. if it embedded anything, find each book's nearest books again for the\n" +
 			"     graph view (`recbook neighbours`, on the CPU)\n" +
-			"  6. publish the result for the web app\n\n" +
-			"A failed refresh or enrich is reported and the night goes on.\n" +
+			"  6. tag the tone of whatever isn't tagged yet, if $" + toneTokenEnv + " is set\n" +
+			"     (`recbook tone`)\n" +
+			"  7. publish the result for the web app\n\n" +
+			"A failed refresh, enrich or tone is reported and the night goes on.\n" +
 			"Every step saves as it goes, so whatever a night doesn't finish, the next\n" +
 			"night continues. Outside the window it does nothing. A systemd timer runs\n" +
 			"it (deploy/systemd).",
@@ -97,6 +100,16 @@ func newNightlyCmd(g *globals) *cobra.Command {
 					return err
 				}},
 				{"neighbours", func() error { return neighboursIfDue(ctx, st, g, embedded, out) }},
+				// Last: it needs only the network, and whatever the night
+				// leaves, the next continues.
+				{"tone", func() error {
+					if os.Getenv(toneTokenEnv) == "" {
+						fmt.Fprintf(out, "nightly: no %s, so no tone tags\n", toneTokenEnv)
+						return nil
+					}
+					_, err := toneWorks(ctx, st, toneOptions{}, out)
+					return goOn("tone", err)
+				}},
 			}
 			// Whatever happens, publish what was done for the web app. The
 			// window may have closed, so this gets a little time of its own.

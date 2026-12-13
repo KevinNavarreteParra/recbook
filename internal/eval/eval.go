@@ -13,7 +13,7 @@
 //     and the held-out book gets the best rank any of them gives it. This
 //     is query by example, with the best query I could have made.
 //
-// The views (content, genre, graph, and their blend) are ranked by the real
+// The views (content, genre, graph, tone, and their blend) are ranked by the real
 // recommend code, and under history so is the "for you" list, one walk of
 // the graph from every seed at once (recommend.ForYou). Two
 // baselines and chance rank the same books from the same pool
@@ -54,7 +54,7 @@ var (
 // it would be the blend.
 var (
 	Protocols = []string{"history", "one seed"}
-	Methods   = []string{"content", "genre", "graph", "blend", "for you", "same author", "same shelf", "random"}
+	Methods   = []string{"content", "genre", "graph", "tone", "blend", "for you", "same author", "same shelf", "random"}
 )
 
 // Cutoffs are the list lengths hit rates are reported at. The CLI shows 20
@@ -284,11 +284,15 @@ func rankViews(ctx context.Context, st *store.Store, finished []int64, targets [
 	content, _ := recommend.ParseView("content")
 	genre, _ := recommend.ParseView("genre")
 	walked, _ := recommend.ParseView("graph") // not "graph", which names the package
+	toned, _ := recommend.ParseView("tone")
 	for _, m := range []struct {
 		method string
 		blend  recommend.Blend
-	}{{"content", content}, {"genre", genre}, {"graph", walked}, {"blend", opts.Blend}} {
+	}{{"content", content}, {"genre", genre}, {"graph", walked}, {"tone", toned}, {"blend", opts.Blend}} {
 		weighed := recommend.Weigh(rankings, recommend.Options{Views: m.blend, Unweighted: opts.Unweighted})
+		if len(weighed) == 0 {
+			continue // no seed has this view (no tone tags yet): don't report it
+		}
 		results.set("history", m.method, f.history(weighed))
 		results.set("one seed", m.method, f.oneSeed(weighed))
 	}

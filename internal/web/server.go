@@ -26,6 +26,7 @@ import (
 	"github.com/KevinNavarreteParra/recbook/internal/graph"
 	"github.com/KevinNavarreteParra/recbook/internal/recommend"
 	"github.com/KevinNavarreteParra/recbook/internal/store"
+	"github.com/KevinNavarreteParra/recbook/internal/tone"
 )
 
 //go:embed templates/*.html
@@ -41,6 +42,8 @@ var pages = []string{"search", "recommend", "foryou", "backlog", "history", "aut
 // templateFuncs are the helpers templates can call.
 var templateFuncs = template.FuncMap{
 	"markLabel": markLabel,
+	"toneTerms": tone.AxisTerms,
+	"toneMoods": func() []string { return tone.Moods },
 	// marks lists the tracker buttons every book gets.
 	"marks": func() []struct{ Kind, Label string } {
 		var out []struct{ Kind, Label string }

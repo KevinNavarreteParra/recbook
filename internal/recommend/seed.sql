@@ -2,7 +2,7 @@
 -- weight; 1 for a book I haven't recorded, or that I gave up on but chose
 -- as a seed anyway), its vector, if it has been embedded, where the text
 -- behind the vector came from and in what language, and whether it has a
--- genre vector.
+-- genre vector and a tone.
 SELECT
     w.title,
     coalesce(w.author, ''),
@@ -10,7 +10,8 @@ SELECT
     e.vector,
     coalesce(t.source, ''),
     coalesce(t.language, ''),
-    EXISTS (SELECT 1 FROM genre_vector g WHERE g.work_id = w.work_id)
+    EXISTS (SELECT 1 FROM genre_vector g WHERE g.work_id = w.work_id),
+    EXISTS (SELECT 1 FROM work_tone tn WHERE tn.work_id = w.work_id)
 FROM work w
 LEFT JOIN work_signal s USING (work_id)
 LEFT JOIN work_text t USING (work_id)

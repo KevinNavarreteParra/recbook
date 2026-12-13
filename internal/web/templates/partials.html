@@ -22,11 +22,28 @@
 </label>
 {{end}}
 
+{{/* Takes the filters: a book's tone (internal/tone), and its mood. */}}
+{{define "tone-select"}}
+<label>tone
+  <select name="tone">
+    <option value=""{{if eq .Tone ""}} selected{{end}}>any</option>
+    {{range toneTerms}}<option value="{{.}}"{{if eq . $.Tone}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+</label>
+<label>mood
+  <select name="mood">
+    <option value=""{{if eq .Mood ""}} selected{{end}}>any</option>
+    {{range toneMoods}}<option value="{{.}}"{{if eq . $.Mood}} selected{{end}}>{{.}}</option>{{end}}
+  </select>
+</label>
+{{end}}
+
 {{define "filters"}}
 <div class="filters">
   <label><input type="checkbox" name="now" value="1"{{if .AvailableNow}} checked{{end}}> available now</label>
   {{template "wait-select" .MaxWait}}
   {{template "length-select" .Length}}
+  {{template "tone-select" .}}
   <label><input type="checkbox" name="read" value="1"{{if .IncludeRead}} checked{{end}}> include books I've read</label>
 </div>
 {{end}}
@@ -43,6 +60,7 @@
     <td class="title">
       <a href="{{.URL}}" target="_blank" rel="noopener">{{.Title}}</a>
       {{with .Subtitle}}<div class="sub">{{.}}</div>{{end}}
+      {{with .Tone}}<div class="tone">{{.}}</div>{{end}}
       {{with .Why}}<div class="why">{{.}}</div>{{end}}
     </td>
     <td class="author">{{with .Author}}<a href="/author?name={{.}}">{{.}}</a>{{end}}</td>

@@ -126,8 +126,8 @@ func TestRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Results) != len(Protocols)*len(Methods)-1 {
-		t.Fatalf("%d results, want one per protocol and method, less one seed's for you", len(rep.Results))
+	if len(rep.Results) != len(Protocols)*(len(Methods)-1)-1 {
+		t.Fatalf("%d results, want one per protocol and method, less tone (nothing is tagged) and one seed's for you", len(rep.Results))
 	}
 
 	// The theme embedder puts the three le Carré spy novels side by side,
@@ -175,8 +175,8 @@ func TestRunDiversified(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep.Results) != len(Protocols)*len(Methods)-1 {
-		t.Fatalf("%d results, want one per protocol and method, less one seed's for you", len(rep.Results))
+	if len(rep.Results) != len(Protocols)*(len(Methods)-1)-1 {
+		t.Fatalf("%d results, want one per protocol and method, less tone (nothing is tagged) and one seed's for you", len(rep.Results))
 	}
 }
 

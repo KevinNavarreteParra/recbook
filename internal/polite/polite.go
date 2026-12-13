@@ -1,7 +1,8 @@
-// Package polite makes HTTP clients that behave well toward the free
-// services recbook reads from (OverDrive's Thunder API, Google Books, Open
-// Library): every request names the client, waits its turn under a rate
-// limit, and backs off when the server is overloaded or failing.
+// Package polite makes HTTP clients that behave well toward the services
+// recbook reads from (OverDrive's Thunder API, Google Books, Open Library,
+// Hugging Face's inference router): every request names the client, waits
+// its turn under a rate limit, and backs off when the server is overloaded
+// or failing.
 //
 // The behaviour lives in an http.RoundTripper, rather than in each call,
 // so that every request a client makes gets it.
@@ -76,8 +77,16 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if err := t.limiter.Wait(req.Context()); err != nil {
 			return nil, err
 		}
+		if attempt > 0 && req.GetBody != nil {
+			// The last attempt read the body; send it again from the start.
+			body, err := req.GetBody()
+			if err != nil {
+				return nil, err
+			}
+			req.Body = body
+		}
 		resp, err := t.next.RoundTrip(req)
-		if attempt == t.maxRetries || !shouldRetry(resp, err) {
+		if attempt == t.maxRetries || !shouldRetry(req, resp, err) {
 			return resp, err
 		}
 
@@ -95,8 +104,13 @@ func (t *transport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // shouldRetry reports whether a failed request is worth trying again.
-// These are all GETs, so repeating one is safe.
-func shouldRetry(resp *http.Response, err error) bool {
+// Repeating one is safe: GETs read, and the only POSTs, to a language
+// model (internal/hf), ask a question. A request whose body can't be read
+// again (no GetBody) can't be repeated at all.
+func shouldRetry(req *http.Request, resp *http.Response, err error) bool {
+	if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+		return false
+	}
 	if err != nil {
 		return true // network error
 	}

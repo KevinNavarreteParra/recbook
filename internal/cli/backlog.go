@@ -39,11 +39,11 @@ func newBacklogCmd(g *globals) *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "tier\ttitle\tauthor\tnarrator\tlength\tavailability\tlink")
+			fmt.Fprintln(tw, "tier\ttitle\tauthor\tnarrator\tlength\tavailability\ttone\tlink")
 			for _, e := range entries {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
 					e.Tier, e.Title, e.Author, e.Narrator, hoursMinutes(e.DurationMin, e.Abridged),
-					availabilityText(e.Available, e.WaitDays, e.Holds, e.AsOf), e.URL)
+					availabilityText(e.Available, e.WaitDays, e.Holds, e.AsOf), e.Tone, e.URL)
 			}
 			return tw.Flush()
 		},
@@ -51,6 +51,7 @@ func newBacklogCmd(g *globals) *cobra.Command {
 	cmd.Flags().BoolVar(&opts.AvailableNow, "available-now", false, "only titles borrowable right now")
 	cmd.Flags().IntVar(&opts.MaxWaitDays, "max-wait", -1, "only titles available within this many days")
 	cmd.Flags().IntVar(&opts.Limit, "limit", 50, "show at most this many")
+	addToneFlag(cmd.Flags(), &opts.Tone)
 	return cmd
 }
 

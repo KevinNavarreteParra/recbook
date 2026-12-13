@@ -16,10 +16,12 @@ SELECT
     b.work_id, b.title_id, b.title, b.subtitle, b.author, b.narrator, b.duration_min, b.abridged,
     b.available, b.wait_days, b.holds, b.availability_at, b.url, s.tier,
     hit.s_all + 2 * coalesce(hit.s_title, 0) + 2 * coalesce(hit.s_author, 0)
-        + 4 * coalesce(hit.s_every, 0) AS score
+        + 4 * coalesce(hit.s_every, 0) AS score,
+    tn.terms, tn.moods
 FROM hit
 JOIN borrowable b USING (work_id)
 LEFT JOIN work_signal s USING (work_id)
+LEFT JOIN work_tone tn USING (work_id)
 WHERE hit.s_all IS NOT NULL
   AND ($include_read OR NOT coalesce(s.finished, false))
   AND (b.available OR NOT $available_now)
@@ -27,5 +29,6 @@ WHERE hit.s_all IS NOT NULL
   AND (len($languages::VARCHAR[]) = 0 OR list_contains($languages::VARCHAR[], b.language))
   AND ($min_minutes <= 0 OR b.duration_min >= $min_minutes)
   AND ($max_minutes <= 0 OR b.duration_min <= $max_minutes)
+  AND (len($tone::VARCHAR[]) = 0 OR coalesce(list_has_all(list_concat(tn.terms, tn.moods), $tone::VARCHAR[]), false))
 ORDER BY score DESC, b.available DESC
 LIMIT $limit

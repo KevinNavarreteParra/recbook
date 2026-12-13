@@ -30,6 +30,7 @@ import (
 	"github.com/KevinNavarreteParra/recbook/internal/graph"
 	"github.com/KevinNavarreteParra/recbook/internal/store"
 	"github.com/KevinNavarreteParra/recbook/internal/textkey"
+	"github.com/KevinNavarreteParra/recbook/internal/tone"
 )
 
 var (
@@ -43,6 +44,8 @@ var (
 	genreBuildSQL string
 	//go:embed graph_neighbours.sql
 	graphSQL string
+	//go:embed tone_neighbours.sql
+	toneSQL string
 )
 
 // PerSeed is how far down each seed's ranking fusion looks.
@@ -70,10 +73,11 @@ const (
 	Content View = iota // their descriptions read alike (embedding cosine)
 	Genre               // the library shelves them alike (subject cosine)
 	Graph               // a walk from the seed reaches it often (internal/graph)
+	Tone                // a language model judged their tone alike (internal/tone)
 )
 
 // Views are all the views, in order.
-var Views = []View{Content, Genre, Graph}
+var Views = []View{Content, Genre, Graph, Tone}
 
 func (v View) String() string {
 	switch v {
@@ -83,6 +87,8 @@ func (v View) String() string {
 		return "genre"
 	case Graph:
 		return "graph"
+	case Tone:
+		return "tone"
 	}
 	return fmt.Sprintf("View(%d)", int(v))
 }
@@ -117,8 +123,10 @@ func ParseView(name string) (Blend, error) {
 		return Blend{Genre: 1}, nil
 	case "graph":
 		return Blend{Graph: 1}, nil
+	case "tone":
+		return Blend{Tone: 1}, nil
 	}
-	return nil, fmt.Errorf("unknown view %q: want content, genre, graph or blend", name)
+	return nil, fmt.Errorf("unknown view %q: want content, genre, graph, tone or blend", name)
 }
 
 // Options are a recommendation request.
@@ -139,6 +147,10 @@ type Options struct {
 	// Languages keeps only recordings in these languages (ISO 639-1
 	// codes, "en"); nil keeps every language.
 	Languages []string
+
+	// Tone keeps only works whose tone has all these terms
+	// (tone.ParseTerms); nil keeps every work, tagged or not.
+	Tone []string
 
 	// Graph is the graph view's graph. If the blend uses the graph and
 	// this is nil, Rank loads it, which takes a few seconds; the web app
@@ -163,6 +175,7 @@ type Seed struct {
 	Weight   float64
 	Embedded bool // it has a description to compare in the content view
 	Shelved  bool // it has subjects to compare in the genre view
+	Toned    bool // it has tone tags to compare in the tone view
 	Skipped  bool // it has neither in the views asked for, so it was left out
 
 	// TextSource is where the description behind its content vector came
@@ -186,6 +199,8 @@ func (s Seed) Has(v View) bool {
 		// Edges reach it through its subjects or its nearest texts (and its
 		// author, which every book has, but that alone says little).
 		return s.Shelved || s.Embedded
+	case Tone:
+		return s.Toned
 	}
 	return false
 }
@@ -205,6 +220,7 @@ type Rec struct {
 	AsOf        sql.NullTime // when the library gave that availability
 	URL         string
 	Tier        string // my relation to it, if any
+	Tone        tone.Tone
 
 	Score      float64 // fused score; only the order means anything
 	Like       string  // the seed it's most similar to: the "why"
@@ -301,7 +317,7 @@ func LoadSeeds(ctx context.Context, st *store.Store, model string, ids []int64) 
 		s := Seed{WorkID: id}
 		var vector any
 		err := st.DB().QueryRowContext(ctx, seedSQL, sql.Named("model", model), sql.Named("work_id", id)).
-			Scan(&s.Title, &s.Author, &s.Weight, &vector, &s.TextSource, &s.TextLanguage, &s.Shelved)
+			Scan(&s.Title, &s.Author, &s.Weight, &vector, &s.TextSource, &s.TextLanguage, &s.Shelved, &s.Toned)
 		if err != nil {
 			return nil, fmt.Errorf("seed %d: %w (has `recbook build` run since the last embed?)", id, err)
 		}
@@ -495,6 +511,8 @@ func neighbours(ctx context.Context, db *sql.DB, v View, s Seed, exclude []int64
 	switch v {
 	case Genre:
 		query, args = genreSQL, []any{sql.Named("seed", s.WorkID)}
+	case Tone:
+		query, args = toneSQL, []any{sql.Named("seed", s.WorkID)}
 	case Graph:
 		walked := opts.Graph.Rank(map[int64]float64{s.WorkID: 1}, cmp.Or(opts.GraphAlpha, GraphAlpha))
 		ids, scores := relative(walked[:min(len(walked), walkDepth)], s.WorkID)
@@ -526,6 +544,7 @@ func query1(ctx context.Context, db *sql.DB, v View, query string, args []any, e
 		sql.Named("available_now", opts.AvailableNow),
 		sql.Named("max_wait", opts.MaxWaitDays),
 		sql.Named("languages", languages),
+		sql.Named("tone", list(opts.Tone)),
 		sql.Named("k", depth))...)
 	if err != nil {
 		return nil, err
@@ -535,12 +554,14 @@ func query1(ctx context.Context, db *sql.DB, v View, query string, args []any, e
 	for rows.Next() {
 		r := Rec{View: v}
 		var author, narrator, url, tier sql.NullString
+		var terms, moods any
 		err := rows.Scan(&r.WorkID, &r.TitleID, &r.Title, &author, &narrator, &r.DurationMin, &r.Abridged,
-			&r.Available, &r.WaitDays, &r.Holds, &r.AsOf, &url, &tier, &r.Similarity)
+			&r.Available, &r.WaitDays, &r.Holds, &r.AsOf, &url, &tier, &r.Similarity, &terms, &moods)
 		if err != nil {
 			return nil, err
 		}
 		r.Author, r.Narrator, r.URL, r.Tier = author.String, narrator.String, url.String, tier.String
+		r.Tone = tone.Of(terms, moods)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -576,4 +597,13 @@ func relative(scores []graph.Score, seed int64) ([]int64, []float64) {
 		}
 	}
 	return ids, out
+}
+
+// list is a list for a query parameter: never nil, since a NULL list
+// would keep nothing.
+func list[T any](xs []T) []T {
+	if xs == nil {
+		return []T{}
+	}
+	return xs
 }

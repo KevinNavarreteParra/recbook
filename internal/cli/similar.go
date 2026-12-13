@@ -25,7 +25,7 @@ type similarQuery struct {
 func (q *similarQuery) flags(fs *pflag.FlagSet) {
 	fs.StringArrayVar(&q.seeds, "seed", nil, "a book I want more like (repeatable)")
 	fs.StringArrayVar(&q.avoid, "not", nil, "a book I want less like (repeatable)")
-	fs.StringVar(&q.view, "view", "blend", "compare by content, genre, or a blend of both")
+	fs.StringVar(&q.view, "view", "blend", "compare by content, genre, graph, tone, or a blend")
 	fs.BoolVar(&q.opts.AvailableNow, "available-now", false, "only titles borrowable right now")
 	fs.IntVar(&q.opts.MaxWaitDays, "max-wait", -1, "only titles available within this many days")
 	fs.BoolVar(&q.opts.IncludeRead, "include-read", false, "also recommend books I've finished")
@@ -34,6 +34,7 @@ func (q *similarQuery) flags(fs *pflag.FlagSet) {
 	fs.Float64Var(&q.opts.Diversity, "diversity", recommend.DefaultDiversity,
 		"trade closeness for variety, 0..1: 0 for the closest matches, higher to range wider")
 	fs.IntVar(&q.opts.Limit, "limit", 20, "show at most this many")
+	addToneFlag(fs, &q.opts.Tone)
 }
 
 // run finds the seeds by name and recommends. It fills in q.opts.Seeds
@@ -109,11 +110,11 @@ func newSimilarCmd(g *globals) *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "title\tauthor\tlength\tavailability\tmine\tclosest to\tlink")
+			fmt.Fprintln(tw, "title\tauthor\tlength\tavailability\tmine\ttone\tclosest to\tlink")
 			for _, r := range recs {
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s (%s)\t%s\n", r.Title, r.Author,
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s (%s)\t%s\n", r.Title, r.Author,
 					hoursMinutes(r.DurationMin, r.Abridged), availabilityText(r.Available, r.WaitDays, r.Holds, r.AsOf),
-					mine(r.Tier), r.Like, r.SimilarityText(), r.URL)
+					mine(r.Tier), r.Tone, r.Like, r.SimilarityText(), r.URL)
 			}
 			return tw.Flush()
 		},

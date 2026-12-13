@@ -168,6 +168,18 @@ func TestPages(t *testing.T) {
 	if opts := get(t, ts, "/seeds?q=tinker"); !strings.Contains(opts, "on my shelf") {
 		t.Errorf("seed suggestions should come from my shelf first:\n%s", opts)
 	}
+
+	// Every list can be filtered by tone and mood, keeping the choice. No
+	// book here has been tagged, so a filter keeps nothing.
+	for _, path := range []string{"/search?q=carre&", "/foryou?", "/backlog?", "/recommend?"} {
+		filtered := get(t, ts, path+"tone=slow&mood=cozy")
+		if !strings.Contains(filtered, `<option value="slow" selected>`) || !strings.Contains(filtered, `<option value="cozy" selected>`) {
+			t.Errorf("%s should keep the tone and mood chosen:\n%s", path, filtered)
+		}
+		if strings.Contains(filtered, "Smiley") {
+			t.Errorf("%s: untagged books should be filtered out", path)
+		}
+	}
 }
 
 func TestRecommendPage(t *testing.T) {

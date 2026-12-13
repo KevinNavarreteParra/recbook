@@ -16,6 +16,7 @@ import (
 	"github.com/KevinNavarreteParra/recbook/internal/library"
 	"github.com/KevinNavarreteParra/recbook/internal/recommend"
 	"github.com/KevinNavarreteParra/recbook/internal/search"
+	"github.com/KevinNavarreteParra/recbook/internal/tone"
 )
 
 // filters are the options every list shares, read from the query string.
@@ -24,6 +25,8 @@ type filters struct {
 	MaxWait      string // "wait": "", "7", "14", "30"
 	Length       string // "len": "", "short", "medium", "long"
 	IncludeRead  bool   // "read=1"
+	Tone         string // "tone": "", or one of tone.AxisTerms ("fast")
+	Mood         string // "mood": "", or one of tone.Moods ("cozy")
 }
 
 func readFilters(q url.Values) filters {
@@ -32,7 +35,19 @@ func readFilters(q url.Values) filters {
 		MaxWait:      q.Get("wait"),
 		Length:       q.Get("len"),
 		IncludeRead:  q.Get("read") == "1",
+		Tone:         q.Get("tone"),
+		Mood:         q.Get("mood"),
 	}
+}
+
+// toneTerms are the terms a result's tone must have: the tone and mood
+// chosen, or nil for neither. Anything else in the URL is ignored.
+func (f filters) toneTerms() []string {
+	terms, err := tone.ParseTerms(f.Tone + "," + f.Mood)
+	if err != nil || len(terms) == 0 {
+		return nil
+	}
+	return terms
 }
 
 func (f filters) maxWaitDays() int {
@@ -69,6 +84,7 @@ type row struct {
 	AsOf         string // the day the availability is from, when it's over a day old
 	Mine         string // my relation to it: "read", "own", "want", ...
 	Why          string // for recommendations: the closest seed
+	Tone         string // its tone, if tagged: "fast · funny · adventurous"
 	URL          string
 	Mark         *Status // my latest mark in the tracker, if any
 }
@@ -105,7 +121,7 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 
 	if q == "" {
 		// The landing page: what's on my backlog and borrowable now.
-		entries, err := backlog.List(r.Context(), st, backlog.Options{AvailableNow: true, MaxWaitDays: -1, Limit: 10})
+		entries, err := backlog.List(r.Context(), st, backlog.Options{AvailableNow: true, MaxWaitDays: -1, Limit: 10, Tone: f.toneTerms()})
 		if err != nil {
 			s.fail(w, err)
 			return
@@ -117,6 +133,7 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 		results, err := search.Search(r.Context(), st, search.Query{
 			Text: q, AvailableNow: f.AvailableNow, MaxWaitDays: f.maxWaitDays(),
 			MinMinutes: min, MaxMinutes: max, IncludeRead: f.IncludeRead, Limit: 30, Languages: s.languages,
+			Tone: f.toneTerms(),
 		})
 		if err != nil {
 			s.fail(w, err)
@@ -148,7 +165,7 @@ func (s *Server) recommendPage(w http.ResponseWriter, r *http.Request) {
 		recs, seeds, err := recommend.Similar(r.Context(), st, recommend.Options{
 			Seeds: ids, AvailableNow: f.AvailableNow, MaxWaitDays: f.maxWaitDays(),
 			IncludeRead: f.IncludeRead, PerAuthor: 3, Diversity: recommend.DefaultDiversity, Limit: 30,
-			Languages: s.languages, Graph: g,
+			Languages: s.languages, Tone: f.toneTerms(), Graph: g,
 		})
 		if err != nil {
 			s.fail(w, err)
@@ -179,7 +196,7 @@ func (s *Server) forYouPage(w http.ResponseWriter, r *http.Request) {
 	min, max := f.minutes()
 	recs, walked, err := recommend.ListForYou(r.Context(), st, recommend.ListOptions{
 		AvailableNow: f.AvailableNow, MaxWaitDays: f.maxWaitDays(), MinMinutes: min, MaxMinutes: max,
-		Languages: s.languages, Limit: 30,
+		Languages: s.languages, Tone: f.toneTerms(), Limit: 30,
 	})
 	if err != nil {
 		s.fail(w, err)
@@ -234,7 +251,7 @@ func (s *Server) backlogPage(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	f := readFilters(r.URL.Query())
 	entries, err := backlog.List(r.Context(), st, backlog.Options{
-		AvailableNow: f.AvailableNow, MaxWaitDays: f.maxWaitDays(), Limit: 300,
+		AvailableNow: f.AvailableNow, MaxWaitDays: f.maxWaitDays(), Tone: f.toneTerms(), Limit: 300,
 	})
 	if err != nil {
 		s.fail(w, err)
@@ -323,7 +340,7 @@ func (s *Server) searchRows(results []search.Result) []row {
 			WorkID: r.WorkID, TitleID: r.TitleID, Title: r.Title, Subtitle: r.Subtitle, Author: r.Author,
 			Narrator: r.Narrator, Length: hoursMinutes(r.DurationMin, r.Abridged), Available: r.Available,
 			Availability: availability(r.Available, r.WaitDays, r.Holds), AsOf: library.AsOf(r.AsOf, time.Now()),
-			Mine: tierLabel(r.Tier), URL: r.URL,
+			Mine: tierLabel(r.Tier), Tone: r.Tone.String(), URL: r.URL,
 		}))
 	}
 	return out
@@ -337,7 +354,7 @@ func (s *Server) recommendRows(recs []recommend.Rec) []row {
 			WorkID: r.WorkID, TitleID: r.TitleID, Title: r.Title, Author: r.Author, Narrator: r.Narrator,
 			Length: hoursMinutes(r.DurationMin, r.Abridged), Available: r.Available,
 			Availability: availability(r.Available, r.WaitDays, r.Holds), AsOf: library.AsOf(r.AsOf, time.Now()),
-			Mine: tierLabel(r.Tier), Why: why(r), URL: r.URL,
+			Mine: tierLabel(r.Tier), Why: why(r), Tone: r.Tone.String(), URL: r.URL,
 		}))
 	}
 	return out
@@ -359,7 +376,7 @@ func (s *Server) backlogRows(entries []backlog.Entry) []row {
 			WorkID: e.WorkID, TitleID: e.TitleID, Title: e.Title, Author: e.Author, Narrator: e.Narrator,
 			Length: hoursMinutes(e.DurationMin, e.Abridged), Available: e.Available,
 			Availability: availability(e.Available, e.WaitDays, e.Holds), AsOf: library.AsOf(e.AsOf, time.Now()),
-			Mine: tierLabel(e.Tier), URL: e.URL,
+			Mine: tierLabel(e.Tier), Tone: e.Tone.String(), URL: e.URL,
 		}))
 	}
 	return out

@@ -2,9 +2,9 @@
 
 *v0.1 · working draft. The build follows it with the differences below.*
 
-## Status (November 2026)
+## Status (December 2026)
 
-This spec is the design; the [README](../README.md) is how the build works and what it measures. The build is in Go and DuckDB, not Python and SQLite (§13), and every phase through 5 is built except the reranker and tone tags.
+This spec is the design; the [README](../README.md) is how the build works and what it measures. The build is in Go and DuckDB, not Python and SQLite (§13), and every phase through 5 is built except the reranker.
 
 | Phase | State | Notes |
 |---|---|---|
@@ -14,18 +14,19 @@ This spec is the design; the [README](../README.md) is how the build works and w
 | 2 | Built | `nomic-embed-text` through a local Ollama; seeds fused by reciprocal rank. |
 | 3 | Built | `genre`, `author` and `graph` (PPR) views, `author` queries, MMR. The author view fuses mean content vectors with subject profiles by reciprocal rank, without PPR author scores, and the graph is a view you ask for (`--view graph`), not part of the default blend. |
 | 4 | Evaluation built; reranker undecided (#14) | `eval` (§11) and the saved query suite (`suite`). |
-| 5 | Web app and nightly job built; tone tags not (#16) | |
+| 5 | Built | Tone tags come from a hosted model, not a local one, and the `tone` view stays out of the default blend: `eval` found it moved the top 10 by at most five of 307 books and slipped the median rank (#16). |
 | 6 | Not built (#17) | |
 
 ### Where the build differs
 
 - **Stack (§13):** Go, DuckDB, Ollama, htmx and systemd user units. SQL does the data work, each package's beside the Go that runs it.
-- **Data model (§4):** three layers. Contract tables hold what sources reported (`shelf_item`, `shelf_event`, `catalog_title`, `availability`, `crawl`); derived tables are rebuilt from them by every `build` (`work`, `work_signal`, `borrowable`, `author`, ...); caches of slow work survive builds (`embedding`, `description_lookup`).
+- **Data model (§4):** three layers. Contract tables hold what sources reported (`shelf_item`, `shelf_event`, `catalog_title`, `availability`, `crawl`); derived tables are rebuilt from them by every `build` (`work`, `work_signal`, `borrowable`, `author`, ...); caches of slow work survive builds (`embedding`, `description_lookup`, `tone_tag`).
 - **Labels (§10):** Libby's timeline records only borrows: no returns, renewals or holds. A loan counts as over 21 days after its latest borrow, and a single, never-renewed, unfinished loan is label 0 at low confidence. It mostly means the loan ran out: length alone tells those loans from finished ones better than any similarity does.
 - **Tiers (§10):** T1 is folded into T2, since only one book kept a purchase date that could be ordered against its finish date. Signals use no typed-in date.
 - **Provenance (§10):** dropped. No source records when a book went onto the to-read list, and Reading List clears a book's to-read state once it's started.
 - **Blending (§8):** each seed's ranking in each view is fused by reciprocal rank, so scores never need a common scale; there is no centering or percentile blend. The default weights are content 1 and genre 0.75, the weight `eval` liked best.
 - **Evaluation (§11):** seeds aren't the held-out book's nearest finished books, since choosing them by nearness in one view favours that view. There are two protocols instead: *history*, every other finished book as a seed at once, and *one seed*, the best single one. The baselines are books by authors I've finished, books on the shelves I read most from, and chance.
+- **Tone tags (§6):** an open-weight model hosted on Hugging Face's inference router (Qwen4-35B-A3B, about $7 for the catalog), not a local one: the largest that fits the RTX 2060 would take about 30 hours, and its labels called 55 of 60 books "steady". Six axes of three levels (pace, weight, demand, style, humor, violence) and one to three of fifteen moods. Each axis is scored from the model's token probabilities rather than its label, which is why it must be a model that reports them. Tags are a cache keyed by text (`tone_tag`), turned into each work's scores and terms by every build (`work_tone`), not `subject` rows: the build has no subject table, and the genre view reads the catalog's subjects directly. They're both filters and a view (§15), and the view is outside the default blend.
 - **Interface (§12):** the CLI plus a private web app on the tailnet, which also takes export uploads from my phone.
 
 ## 1. Goal
@@ -414,7 +415,7 @@ Answered so far: the collection is about 102k audiobooks, and Thunder serves onl
 - Do raw cleaned blurbs or LLM-normalized summaries give better leave-one-out numbers?
 - Which embedding model gives the best leave-one-out numbers on this data? Try 2–3 small local models.
 - How noisy and coarse are OverDrive subjects vs. BISAC? Is Open Library enrichment worth doing for catalog works too, not just seeds?
-- Should tone tags be retrieval dimensions or only filters ("pace: fast")?
+- Should tone tags be retrieval dimensions or only filters ("pace: fast")? *Both are built: `--tone` filters, and a `tone` view, left out of the default blend because `eval` over the tagged catalog found it didn't help.*
 - How many owned-and-finished books survive batch detection with a usable order? If it's only a handful, drop T1 and fold it into T2.
 - Is a ReadingList finish date even good to the month? Check a few against Libby return dates for audiobooks, which are reliable.
 - Does seed weighting by tier actually improve leave-one-out results, or are the tiers just intuition?

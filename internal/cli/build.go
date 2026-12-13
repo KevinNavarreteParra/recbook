@@ -22,6 +22,7 @@ import (
 	"github.com/KevinNavarreteParra/recbook/internal/sources"
 	"github.com/KevinNavarreteParra/recbook/internal/sources/jsonl"
 	"github.com/KevinNavarreteParra/recbook/internal/store"
+	"github.com/KevinNavarreteParra/recbook/internal/tone"
 )
 
 func newBuildCmd(g *globals) *cobra.Command {
@@ -86,6 +87,9 @@ func build(ctx context.Context, st *store.Store, g *globals, out io.Writer) erro
 	}
 	// Works were renumbered, so the embedded texts must follow them.
 	if _, err := embed.WriteTexts(ctx, st, g.languages()); err != nil {
+		return err
+	}
+	if err := tone.Build(ctx, st); err != nil {
 		return err
 	}
 	if err := authors.Build(ctx, st); err != nil {

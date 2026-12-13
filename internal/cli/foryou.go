@@ -22,6 +22,7 @@ func (q *forYouQuery) flags(fs *pflag.FlagSet) {
 	fs.BoolVar(&q.opts.AvailableNow, "available-now", false, "only titles borrowable right now")
 	fs.IntVar(&q.opts.MaxWaitDays, "max-wait", -1, "only titles available within this many days")
 	fs.IntVar(&q.opts.Limit, "limit", 30, "show at most this many")
+	addToneFlag(fs, &q.opts.Tone)
 }
 
 func (q *forYouQuery) run(ctx context.Context, st *store.Store, languages []string) ([]recommend.Rec, recommend.Walked, error) {
@@ -70,15 +71,15 @@ func newForYouCmd(g *globals) *cobra.Command {
 				return nil
 			}
 			tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(tw, "title\tauthor\tlength\tavailability\tmine\tmost like\tlink")
+			fmt.Fprintln(tw, "title\tauthor\tlength\tavailability\tmine\ttone\tmost like\tlink")
 			for _, r := range recs {
 				like := ""
 				if r.Like != "" {
 					like = fmt.Sprintf("%s (%s)", r.Like, r.SimilarityText())
 				}
-				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Title, r.Author,
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Title, r.Author,
 					hoursMinutes(r.DurationMin, r.Abridged), availabilityText(r.Available, r.WaitDays, r.Holds, r.AsOf),
-					mine(r.Tier), like, r.URL)
+					mine(r.Tier), r.Tone, like, r.URL)
 			}
 			return tw.Flush()
 		},

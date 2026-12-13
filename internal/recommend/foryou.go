@@ -12,6 +12,7 @@ import (
 	"github.com/KevinNavarreteParra/recbook/internal/embed"
 	"github.com/KevinNavarreteParra/recbook/internal/graph"
 	"github.com/KevinNavarreteParra/recbook/internal/store"
+	"github.com/KevinNavarreteParra/recbook/internal/tone"
 )
 
 // For you: recommendations from my whole history at once, with every book
@@ -252,6 +253,7 @@ type ListOptions struct {
 	MinMinutes   int      // only recordings at least this long; 0 for no bound
 	MaxMinutes   int      // only recordings shorter than this; 0 for no bound
 	Languages    []string // only recordings in these languages; nil for any
+	Tone         []string // only works whose tone has all these terms; nil for any
 	Limit        int      // at most this many; 0 means 30
 }
 
@@ -280,6 +282,7 @@ func ListForYou(ctx context.Context, st *store.Store, opts ListOptions) ([]Rec, 
 		sql.Named("min_minutes", opts.MinMinutes),
 		sql.Named("max_minutes", opts.MaxMinutes),
 		sql.Named("languages", languages),
+		sql.Named("tone", list(opts.Tone)),
 		sql.Named("limit", cmp.Or(opts.Limit, 30)))
 	if err != nil {
 		return nil, w, err
@@ -289,12 +292,14 @@ func ListForYou(ctx context.Context, st *store.Store, opts ListOptions) ([]Rec, 
 	for rows.Next() {
 		r := Rec{View: Content}
 		var author, narrator, url, tier sql.NullString
+		var terms, moods any
 		err := rows.Scan(&r.WorkID, &r.TitleID, &r.Title, &author, &narrator, &r.DurationMin, &r.Abridged,
-			&r.Available, &r.WaitDays, &r.Holds, &r.AsOf, &url, &tier, &r.Like, &r.Similarity)
+			&r.Available, &r.WaitDays, &r.Holds, &r.AsOf, &url, &tier, &r.Like, &r.Similarity, &terms, &moods)
 		if err != nil {
 			return nil, w, err
 		}
 		r.Author, r.Narrator, r.URL, r.Tier = author.String, narrator.String, url.String, tier.String
+		r.Tone = tone.Of(terms, moods)
 		recs = append(recs, r)
 	}
 	return recs, w, rows.Err()

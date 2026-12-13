@@ -15,6 +15,7 @@ import (
 	"fmt"
 
 	"github.com/KevinNavarreteParra/recbook/internal/store"
+	"github.com/KevinNavarreteParra/recbook/internal/tone"
 )
 
 var (
@@ -48,6 +49,10 @@ type Query struct {
 	// Languages keeps only recordings in these languages (ISO 639-1
 	// codes, "en"); nil keeps every language.
 	Languages []string
+
+	// Tone keeps only works whose tone has all these terms
+	// (tone.ParseTerms); nil keeps every work, tagged or not.
+	Tone []string
 }
 
 // Result is one work found, in the recording the library would lend.
@@ -67,6 +72,7 @@ type Result struct {
 	URL         string
 	Tier        string // my relation to it ("T4" owned, "T5" wanted, ...), or ""
 	Score       float64
+	Tone        tone.Tone
 }
 
 // Search runs a keyword query, best matches first.
@@ -82,6 +88,7 @@ func Search(ctx context.Context, st *store.Store, q Query) ([]Result, error) {
 		sql.Named("min_minutes", q.MinMinutes),
 		sql.Named("max_minutes", q.MaxMinutes),
 		sql.Named("languages", list(q.Languages)),
+		sql.Named("tone", list(q.Tone)),
 		sql.Named("limit", q.Limit))
 	if err != nil {
 		return nil, err
@@ -92,11 +99,13 @@ func Search(ctx context.Context, st *store.Store, q Query) ([]Result, error) {
 	for rows.Next() {
 		var r Result
 		var subtitle, author, narrator, url, tier sql.NullString
+		var terms, moods any
 		err := rows.Scan(&r.WorkID, &r.TitleID, &r.Title, &subtitle, &author, &narrator, &r.DurationMin, &r.Abridged,
-			&r.Available, &r.WaitDays, &r.Holds, &r.AsOf, &url, &tier, &r.Score)
+			&r.Available, &r.WaitDays, &r.Holds, &r.AsOf, &url, &tier, &r.Score, &terms, &moods)
 		if err != nil {
 			return nil, err
 		}
+		r.Tone = tone.Of(terms, moods)
 		r.Subtitle, r.Author, r.Narrator, r.URL, r.Tier = subtitle.String, author.String, narrator.String, url.String, tier.String
 		out = append(out, r)
 	}
@@ -131,8 +140,8 @@ func Find(ctx context.Context, st *store.Store, name string, languages []string)
 	return out, rows.Err()
 }
 
-// list is a non-nil copy of codes, since a nil slice reaches DuckDB as
-// NULL rather than as an empty list.
+// list is codes, or an empty list for none, since a nil slice reaches
+// DuckDB as NULL rather than as an empty list.
 func list(codes []string) []string {
 	if codes == nil {
 		return []string{}

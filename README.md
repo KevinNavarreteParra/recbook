@@ -42,12 +42,14 @@ go run ./cmd/recbook enrich                          # describe finished books n
 go run ./cmd/recbook build
 go run ./cmd/recbook embed                           # on the GPU; the nightly job keeps it current
 go run ./cmd/recbook neighbours                      # each book's nearest books, for the graph (minutes)
+go run ./cmd/recbook tone                            # tag each book's tone with a hosted model (paid; see below)
 
 go run ./cmd/recbook search cold war berlin --available-now
 go run ./cmd/recbook similar --seed "tinker tailor" --seed "smiley's people" --max-wait 14
 go run ./cmd/recbook similar --seed "tinker tailor" --view genre   # or content; default blend
 go run ./cmd/recbook similar --seed "tinker tailor" --diversity 0.3 # range wider (MMR)
 go run ./cmd/recbook backlog --available-now
+go run ./cmd/recbook similar --seed "tinker tailor" --tone light,funny   # only books tagged both
 go run ./cmd/recbook author le carre                 # more by them, and authors like them
 go run ./cmd/recbook foryou --available-now          # from everything I've finished
 
@@ -131,6 +133,31 @@ takes the graph only with `--view graph`. Finding the nearest-book edges
 compares every book with every other, several minutes on every core, so
 only the nightly job (or `recbook neighbours`) does it.
 
+Tone tags ([internal/tone](internal/tone)) say how a book feels to listen
+to: its pace (slow, fast), weight (light, heavy), demand (easy, demanding),
+style (commercial, literary), humor (funny) and violence (nonviolent,
+violent), and one to three moods (cozy, dark, eerie, ...). `recbook tone`
+asks a language model, Qwen4-35B-A3B on Hugging Face's inference router,
+about each work's title, author, subjects, length and description. Each
+axis has three levels, and its score, from -1 to 1, is the probability of
+the top level less that of the bottom one, from the alternatives the model
+weighed as it wrote its answer. Asked for a label, a model leans on the
+middle level; where its probability leans still tells a slow book from a
+steady one. A score at least 0.5 from 0 earns the axis's term. Every result
+shows its terms and moods (leaving out "commercial" and "nonviolent", which
+most books are), and `--tone` on `search`, `similar`, `foryou` and
+`backlog`, or the tone and mood choices in the web app, keep only books
+tagged with them. Tags are cached by text like embeddings, so only new
+descriptions are asked about. Tagging the whole catalog costs about $7,
+paid with the Hugging Face token in `RECBOOK_HF_TOKEN` (see
+`.env.example`), and took two hours at 16 requests at a time
+(`--workers 16`). The tone view (`--view tone`) ranks books by how near
+their scores are to the seed's. Asked with one seed, it puts 40% of
+held-out books in the top 50, against the blend's 62%, and adding it to
+the blend (`eval --tone-weight`, from 0.25 to 1) moved the top 10 by at
+most five of 307 books while the median rank slipped from 20 to 24, so
+it stays out of the default blend: tone is for filtering, not ranking.
+
 `foryou` recommends from every book I've finished at once. Fusing four
 hundred seeds by reciprocal rank rewards breadth: the top fills with
 surveys that every seed lists somewhere, and forty-odd philosophy seeds
@@ -174,8 +201,9 @@ in full once a quarter (`--full-every`) so changed descriptions and series
 reach titles already stored. On the other nights it refreshes availability
 for the backlog alone (`refresh`: every recording of a book I own or want,
 two requests for ~175 titles). It then
-looks up descriptions for new books on my shelves (`enrich`), rebuilds, and
-embeds any new descriptions on the GPU. A systemd user timer starts it at 02:00
+looks up descriptions for new books on my shelves (`enrich`), rebuilds,
+embeds any new descriptions on the GPU, and, if `RECBOOK_HF_TOKEN` is set,
+tags their tone (`tone`). A systemd user timer starts it at 02:00
 (`make nightly-install`; units in `deploy/systemd`). It does nothing outside
 02:00-06:00 and stops when the window closes. It won't start while the GPU
 is busy and backs off if a game starts. Ollama runs only for the length of
@@ -208,14 +236,15 @@ and lists every problem.
 | `signals` | trusted dates, labels, provenance, signal tiers |
 | `library` | the one recording of each work to offer, and its availability |
 | `search` | keyword (BM25) search, and finding works by name |
-| `recommend` | books like a set of seeds, from the content and genre views; the "for you" list |
+| `recommend` | books like a set of seeds, from the content, genre, graph and tone views; the "for you" list |
 | `authors` | who wrote what, each author's mean vector and subject profile, and author queries |
 | `eval` | leave-one-out over finished books, against baselines; finish/give-up AUC |
 | `suite` | the saved query suite: its file, checks and run-to-run changes |
 | `backlog` | owned or wanted books the library can lend |
 | `enrich` | descriptions from Google Books and Open Library for finished books |
-| `polite` | the rate-limited, retrying HTTP client every online source uses |
+| `polite` | the rate-limited, retrying HTTP client every online service is called through |
 | `blurb`, `embed`, `ollama` | clean descriptions, embed them, run the local model |
+| `tone`, `hf` | tone tags from a language model, and the Hugging Face router it runs on |
 | `graph` | the graph view: works, authors, series, subjects, narrators and nearest books, walked by personalized PageRank |
 | `nightly` | the night window and GPU guard |
 | `web` | the web app, its tracker and uploads |
