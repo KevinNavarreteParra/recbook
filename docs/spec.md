@@ -4,7 +4,7 @@
 
 ## Status (December 2026)
 
-This spec is the design; the [README](../README.md) is how the build works and what it measures. The build is in Go and DuckDB, not Python and SQLite (§13), and every phase through 5 is built except the reranker.
+This spec is the design; the [README](../README.md) is how the build works and what it measures. The build is in Go and DuckDB, not Python and SQLite (§13), and every phase through 5 is built; the reranker is dropped.
 
 | Phase | State | Notes |
 |---|---|---|
@@ -13,7 +13,7 @@ This spec is the design; the [README](../README.md) is how the build works and w
 | 1 | Built | About 102k audiobooks. Weekly crawl, once a quarter in full; the backlog's availability nightly. |
 | 2 | Built | `nomic-embed-text` through a local Ollama; seeds fused by reciprocal rank. |
 | 3 | Built | `genre`, `author` and `graph` (PPR) views, `author` queries, MMR. The author view fuses mean content vectors with subject profiles by reciprocal rank, without PPR author scores, and the graph is a view you ask for (`--view graph`), not part of the default blend. |
-| 4 | Evaluation built; reranker undecided (#14) | `eval` (§11) and the saved query suite (`suite`). |
+| 4 | Built; reranker dropped (#14) | `eval` (§11) and the saved query suite (`suite`). |
 | 5 | Built | Tone tags come from a hosted model, not a local one, and the `tone` view stays out of the default blend: `eval` found it moved the top 10 by at most five of 307 books and slipped the median rank (#16). |
 | 6 | Not built (#17) | |
 
@@ -23,6 +23,7 @@ This spec is the design; the [README](../README.md) is how the build works and w
 - **Data model (§4):** three layers. Contract tables hold what sources reported (`shelf_item`, `shelf_event`, `catalog_title`, `availability`, `crawl`); derived tables are rebuilt from them by every `build` (`work`, `work_signal`, `borrowable`, `author`, ...); caches of slow work survive builds (`embedding`, `description_lookup`, `tone_tag`).
 - **Labels (§10):** Libby's timeline records only borrows: no returns, renewals or holds. A loan counts as over 21 days after its latest borrow, and a single, never-renewed, unfinished loan is label 0 at low confidence. It mostly means the loan ran out: length alone tells those loans from finished ones better than any similarity does.
 - **Tiers (§10):** T1 is folded into T2, since only one book kept a purchase date that could be ordered against its finish date. Signals use no typed-in date.
+- **Reranker (§10):** dropped. Its training rows were to be Libby borrows with both outcomes, but Libby records no returns, so the only negatives are loans that lapsed, and a model trained on them would learn "I ran out of time", not "I didn't like it". The web tracker's "gave up" marks are the only real negatives, and too few are coming to train on.
 - **Provenance (§10):** dropped. No source records when a book went onto the to-read list, and Reading List clears a book's to-read state once it's started.
 - **Blending (§8):** each seed's ranking in each view is fused by reciprocal rank, so scores never need a common scale; there is no centering or percentile blend. The default weights are content 1 and genre 0.75, the weight `eval` liked best.
 - **Evaluation (§11):** seeds aren't the held-out book's nearest finished books, since choosing them by nearness in one view favours that view. There are two protocols instead: *history*, every other finished book as a seed at once, and *one seed*, the best single one. The baselines are books by authors I've finished, books on the shelves I read most from, and chance.
@@ -356,6 +357,8 @@ Caveats:
 - Features: max/mean similarity to finished works, similarity to abandoned works, same author as something finished, series position, duration, narrator previously finished, publication decade, subject IDF overlap.
 - Model: L2-regularized logistic regression. Small data; keep it interpretable.
 - Must beat both baselines (§11) or it doesn't ship.
+
+> **Built differently:** dropped, for want of real negatives: Libby's lapsed loans mean "ran out of time", and "gave up" marks are too few (see Status).
 
 ## 11. Evaluation
 
