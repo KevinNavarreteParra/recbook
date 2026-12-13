@@ -25,7 +25,8 @@ func newSuiteCmd(g *globals) *cobra.Command {
 		Long: "Run each query saved in the suite file (default <data dir>/queries.txt),\n" +
 			"check its results against what the file expects of them, and list the\n" +
 			"books that entered or left its results since the last run, which is kept\n" +
-			"in <data dir>/review/suite.txt. Run it before and after a change to the\n" +
+			"in <data dir>/review/suite.txt (suite-<name>.txt for another file, named\n" +
+			"<name>.txt). Run it before and after a change to the\n" +
 			"ranking. A query is a similar, foryou or author command line; an author query's\n" +
 			"results are its similar authors' books. The file's format is described in\n" +
 			"internal/suite. Exits non-zero if any check fails.",
@@ -44,7 +45,7 @@ func newSuiteCmd(g *globals) *cobra.Command {
 				return fmt.Errorf("%s: %w", file, err)
 			}
 
-			snapshotFile := filepath.Join(g.dataDir(), "review", "suite.txt")
+			snapshotFile := filepath.Join(g.dataDir(), "review", snapshotName(file))
 			last, err := readSnapshot(snapshotFile)
 			if err != nil {
 				return err
@@ -92,6 +93,17 @@ func newSuiteCmd(g *globals) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&file, "file", "", "the suite file (default <data dir>/queries.txt)")
 	return cmd
+}
+
+// snapshotName is the file in review/ that keeps the last run of the suite
+// in file: suite.txt for queries.txt, and suite-<name>.txt for any other
+// <name>.txt, so each suite file is compared with its own last run.
+func snapshotName(file string) string {
+	name := strings.TrimSuffix(filepath.Base(file), filepath.Ext(file))
+	if name == "queries" {
+		return "suite.txt"
+	}
+	return "suite-" + name + ".txt"
 }
 
 // runSaved runs one saved query through the same flags and code as the
