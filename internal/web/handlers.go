@@ -100,7 +100,8 @@ type row struct {
 	Narrator     string
 	Length       string
 	Available    bool
-	Availability string
+	Availability string // "now", or "~21 days, 4 holds"
+	When         string // the same, short: "now", "~21 days"
 	AsOf         string // the day the availability is from, when it's over a day old
 	Mine         string // my relation to it: "read", "own", "want", ...
 	Why          string // for recommendations: the closest seed
@@ -120,6 +121,7 @@ type rowsView struct {
 // page is what every page template gets.
 type page struct {
 	Nav     string // which tab is active
+	Search  string // the words in the header's search box
 	Query   string
 	Filters filters
 	Results *rowsView
@@ -138,17 +140,10 @@ func (s *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	defer done()
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	f := readFilters(r.URL.Query())
-	p := page{Nav: "search", Query: q, Filters: f}
+	p := page{Nav: "search", Search: q, Query: q, Filters: f}
 
 	if q == "" {
-		// The landing page: what's on my backlog and borrowable now.
-		entries, err := backlog.List(r.Context(), st, backlog.Options{AvailableNow: true, MaxWaitDays: -1, Limit: 10, Tone: f.toneTerms()})
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		p.Results = &rowsView{Rows: s.backlogRows(entries), Caption: "From your backlog, available now",
-			Empty: "Nothing on your backlog is available right now."}
+		p.Results = &rowsView{Empty: "Type a title, author, narrator or subject in the box above."}
 	} else {
 		min, max := f.minutes()
 		results, err := search.Search(r.Context(), st, search.Query{
@@ -364,7 +359,7 @@ func (s *Server) searchRows(results []search.Result) []row {
 		out = append(out, s.withMark(marks, row{
 			WorkID: r.WorkID, TitleID: r.TitleID, Title: r.Title, Subtitle: r.Subtitle, Author: r.Author,
 			Narrator: r.Narrator, Length: hoursMinutes(r.DurationMin, r.Abridged), Available: r.Available,
-			Availability: availability(r.Available, r.WaitDays, r.Holds), AsOf: library.AsOf(r.AsOf, time.Now()),
+			When: when(r.Available, r.WaitDays), Availability: availability(r.Available, r.WaitDays, r.Holds), AsOf: library.AsOf(r.AsOf, time.Now()),
 			Mine: tierLabel(r.Tier), Tone: r.Tone.String(), URL: r.URL,
 		}))
 	}
@@ -378,7 +373,7 @@ func (s *Server) recommendRows(recs []recommend.Rec) []row {
 		out = append(out, s.withMark(marks, row{
 			WorkID: r.WorkID, TitleID: r.TitleID, Title: r.Title, Author: r.Author, Narrator: r.Narrator,
 			Length: hoursMinutes(r.DurationMin, r.Abridged), Available: r.Available,
-			Availability: availability(r.Available, r.WaitDays, r.Holds), AsOf: library.AsOf(r.AsOf, time.Now()),
+			When: when(r.Available, r.WaitDays), Availability: availability(r.Available, r.WaitDays, r.Holds), AsOf: library.AsOf(r.AsOf, time.Now()),
 			Mine: tierLabel(r.Tier), Why: why(r), Tone: r.Tone.String(), URL: r.URL,
 		}))
 	}
@@ -400,7 +395,7 @@ func (s *Server) backlogRows(entries []backlog.Entry) []row {
 		out = append(out, s.withMark(marks, row{
 			WorkID: e.WorkID, TitleID: e.TitleID, Title: e.Title, Author: e.Author, Narrator: e.Narrator,
 			Length: hoursMinutes(e.DurationMin, e.Abridged), Available: e.Available,
-			Availability: availability(e.Available, e.WaitDays, e.Holds), AsOf: library.AsOf(e.AsOf, time.Now()),
+			When: when(e.Available, e.WaitDays), Availability: availability(e.Available, e.WaitDays, e.Holds), AsOf: library.AsOf(e.AsOf, time.Now()),
 			Mine: tierLabel(e.Tier), Tone: e.Tone.String(), URL: e.URL,
 		}))
 	}
@@ -513,6 +508,36 @@ func availability(available bool, waitDays, holds sql.NullInt64) string {
 	default:
 		return "unknown"
 	}
+}
+
+// when says briefly when a book can be borrowed: "now", "~21 days", or
+// "—" if the library hasn't said.
+func when(available bool, waitDays sql.NullInt64) string {
+	switch {
+	case available:
+		return "now"
+	case waitDays.Valid:
+		return fmt.Sprintf("~%d days", waitDays.Int64)
+	}
+	return "—"
+}
+
+// bookHref is where a link to a book leads: its panel ("" or "page"), or
+// its web on Explore ("explore"), carrying the trail of books before it.
+func bookHref(mode string, id int64, from string) string {
+	var u string
+	if mode == "explore" {
+		u = "/explore?book=" + strconv.FormatInt(id, 10)
+		if from != "" {
+			u += "&from=" + from
+		}
+		return u
+	}
+	u = "/book/" + strconv.FormatInt(id, 10)
+	if from != "" {
+		u += "?from=" + from
+	}
+	return u
 }
 
 // plural writes a count and a noun, adding an "s" unless the count is 1.

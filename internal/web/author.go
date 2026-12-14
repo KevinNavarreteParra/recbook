@@ -78,7 +78,7 @@ func (s *Server) authorRows(books []authors.Book, similar bool) []row {
 		rw := row{
 			WorkID: b.WorkID, TitleID: b.TitleID, Title: b.Title, Author: b.Author, Narrator: b.Narrator,
 			Length: hoursMinutes(b.DurationMin, b.Abridged), Available: b.Available,
-			Availability: availability(b.Available, b.WaitDays, b.Holds), AsOf: library.AsOf(b.AsOf, time.Now()),
+			When: when(b.Available, b.WaitDays), Availability: availability(b.Available, b.WaitDays, b.Holds), AsOf: library.AsOf(b.AsOf, time.Now()),
 			Mine: tierLabel(b.Tier), URL: b.URL,
 		}
 		if similar {

@@ -1,4 +1,5 @@
-/* Deliberately small: one column of forms and tables, readable on a phone. */
+/* Deliberately small: a list of books, a panel for one book, and a map.
+   One accent (blue) against greys; green means I can borrow it. */
 
 :root {
   --bg: #fbfaf8;
@@ -8,6 +9,7 @@
   --accent: #2f5d8a;
   --ok: #2e7d4f;
   --chip: #eef2f6;
+  --dot: #bdb8af;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -19,6 +21,7 @@
     --accent: #8db7e0;
     --ok: #7cc79a;
     --chip: #23282e;
+    --dot: #5d6064;
   }
 }
 
@@ -30,52 +33,107 @@ body {
   font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 a { color: var(--accent); }
+h1 { font-size: 22px; line-height: 1.3; font-weight: 600; margin: 4px 0 6px; }
+h2 { font-size: 17px; font-weight: 600; margin: 22px 0 6px; }
+h3 { font-size: 15px; font-weight: 600; margin: 18px 0 4px; }
 
 header {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 20px;
-  padding: 12px 16px; border-bottom: 1px solid var(--line);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px;
+  padding: 10px 16px; border-bottom: 1px solid var(--line);
 }
 .brand { font-weight: 700; text-decoration: none; color: var(--fg); }
-nav { display: flex; gap: 16px; }
-nav a { text-decoration: none; color: var(--muted); }
-nav a[aria-current] { color: var(--fg); font-weight: 600; }
-
-main { max-width: 1200px; margin: 0 auto; padding: 16px; }
-
-form.search { margin-bottom: 12px; }
-input.q, #seed-q {
-  width: 100%; padding: 10px 12px; font: inherit;
+.find { flex: 1; max-width: 560px; }
+.find input, #seed-q {
+  width: 100%; padding: 8px 12px; font: inherit;
   border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit;
 }
-.filters { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0; color: var(--muted); }
-select, button { font: inherit; }
-button {
-  padding: 3px 9px; border: 1px solid var(--line); border-radius: 5px;
-  background: transparent; color: inherit; cursor: pointer;
+nav { display: flex; gap: 18px; margin-left: auto; }
+nav a { text-decoration: none; color: var(--muted); padding: 6px 0; }
+nav a[aria-current] { color: var(--fg); font-weight: 600; }
+
+/* The page is one column; a book's panel opens beside it on a wide
+   screen, over it on a narrow one. */
+.page { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); }
+main { width: 100%; max-width: 780px; margin: 0 auto; padding: 16px; }
+#book:empty { display: none; }
+@media (min-width: 1100px) {
+  .page:has(#book:not(:empty)) { grid-template-columns: minmax(0, 1fr) 420px; }
+  .page:has(#book:not(:empty)) main { margin: 0; }
+  #book { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; border-left: 1px solid var(--line); padding: 16px 20px; }
 }
-button[type=submit] { background: var(--accent); color: var(--bg); border: none; padding: 7px 16px; }
+@media (max-width: 1099px) {
+  #book { position: fixed; inset: 0; z-index: 10; overflow-y: auto; background: var(--bg); padding: 16px; }
+}
+
+select, button { font: inherit; }
+button, .button {
+  display: inline-block; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px;
+  background: transparent; color: inherit; cursor: pointer; text-decoration: none; line-height: 1.3;
+}
+button[type=submit], .button.primary { background: var(--accent); color: var(--bg); border-color: var(--accent); }
 button.link { border: none; padding: 0; color: var(--accent); text-decoration: underline; }
 
-.caption, .empty, .summary { color: var(--muted); margin: 6px 0 10px; }
+.caption, .empty, .summary { color: var(--muted); margin: 4px 0 10px; }
 .summary b { color: var(--fg); }
-
-table.results { width: 100%; border-collapse: collapse; }
-.results th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 6px 8px; }
-.results td { border-bottom: 1px solid var(--line); padding: 8px; vertical-align: top; }
-.results .title a { font-weight: 600; text-decoration: none; }
 .sub, .why, .tone { color: var(--muted); font-size: 13px; }
-.why { font-style: italic; }
-.nowrap { white-space: nowrap; }
 .now { color: var(--ok); font-weight: 600; }
-.asof { display: block; font-weight: normal; }
-.mine { color: var(--muted); }
-.do { min-width: 220px; }
-.more { font-size: 13px; }
-.actions { margin-top: 4px; }
-.actions form { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-.actions button { font-size: 12px; }
-.mark { font-size: 13px; color: var(--ok); margin-right: 6px; }
+.mark { color: var(--ok); }
+.more { margin: 8px 0 0; color: var(--muted); }
+.nowrap { white-space: nowrap; }
 
+/* The sentence: its choices read as words, underlined to show they
+   change. */
+.sentence select, h2 select {
+  appearance: none; -webkit-appearance: none; border: none; background: none; color: var(--accent);
+  font: inherit; padding: 0 2px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px;
+  text-decoration-thickness: 1px; max-width: 100%; field-sizing: content;
+}
+
+/* Forms of the list pages. */
+form.search { margin-bottom: 12px; }
+.filters { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 10px 0; color: var(--muted); }
+
+/* A list of books: one line each on a wide screen. */
+.list { list-style: none; margin: 0; padding: 0; }
+.list li {
+  display: grid; grid-template-columns: minmax(0, 1fr) 5.5em 6.5em; gap: 2px 14px; align-items: baseline;
+  padding: 9px 0; border-bottom: 1px solid var(--line);
+}
+.list .t { font-weight: 600; text-decoration: none; }
+.list .t:hover { text-decoration: underline; }
+.list .by { color: var(--muted); }
+.list .by::before { content: "· "; }
+.list .why { display: block; }
+.list .len, .list .when { color: var(--muted); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.list .when.now { color: var(--ok); }
+
+/* A book's panel. */
+.panel h2 { font-size: 20px; margin: 4px 0 2px; }
+.panel .meta { color: var(--muted); margin: 0 0 4px; }
+.panel .avail { margin: 0 0 10px; }
+.panel .trail { font-size: 13px; color: var(--muted); margin: 0 32px 6px 0; }
+.panel .trail a { color: var(--muted); }
+.panel .close { float: right; border: none; font-size: 22px; padding: 0 8px; color: var(--muted); }
+.panel .buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.panel .why { font-style: normal; font-size: 14px; }
+.panel .blurb { font-size: 14px; margin-bottom: 4px; }
+.panel details.blurb summary { color: var(--accent); cursor: pointer; }
+.panel details.blurb[open] summary { display: none; }
+.panel details.blurb p { margin-top: 0; }
+.panel .links { font-size: 14px; color: var(--muted); }
+.near { list-style: none; padding: 0; margin: 0; }
+.near li { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.near .sub { display: block; }
+.actions { display: inline-flex; align-items: center; gap: 8px; }
+.actions form { display: inline-flex; gap: 8px; align-items: center; position: relative; }
+.menu summary { list-style: none; cursor: pointer; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu[open] > div {
+  position: absolute; z-index: 2; margin-top: 4px; display: flex; flex-direction: column; gap: 4px;
+  padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px;
+}
+
+/* Seeds on the "more like" page. */
 #seeds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; background: var(--chip); border-radius: 14px; padding: 3px 4px 3px 10px; }
 .chip .x { border: none; padding: 0 6px; }
@@ -83,19 +141,71 @@ table.results { width: 100%; border-collapse: collapse; }
 .option { border: none; text-align: left; padding: 4px 6px; }
 .option:hover { background: var(--chip); }
 
+/* History's table. */
+table.results { width: 100%; border-collapse: collapse; }
+.results th { text-align: left; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); padding: 6px 8px; }
+.results td { border-bottom: 1px solid var(--line); padding: 8px; vertical-align: top; }
+
+/* Explore: the figure, and its panel beside it. */
+main:has(.explore) { max-width: 1240px; }
+.explore { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 28px; }
+.question { color: var(--muted); margin: 0; font-size: 14px; }
+svg.map, svg.web { width: 100%; height: auto; display: block; margin: 8px 0; }
+svg circle.finished { fill: var(--dot); }
+svg circle.free { fill: var(--ok); }
+svg circle.waiting { fill: var(--bg); stroke: var(--ok); stroke-width: 2; }
+svg circle.finished.picked { fill: var(--accent); }
+svg circle.faded { opacity: .25; }
+svg a:hover circle { stroke: var(--fg); stroke-width: 2; }
+svg text { fill: var(--fg); font-size: 24px; font-family: inherit; }
+svg text.hood { fill: var(--muted); font-weight: 600; }
+svg text.hood.picked { fill: var(--accent); }
+svg a:hover text { text-decoration: underline; }
+svg.web text { font-size: 22px; }
+svg .spoke { stroke: var(--line); }
+svg circle.centre { fill: var(--accent); }
+.bars, .spark { display: block; }
+.bars { width: 100%; max-width: 320px; height: auto; }
+.bars rect, .spark rect { fill: var(--dot); }
+.bars rect.current, .spark rect.current { fill: var(--accent); }
+.bars text { font-size: 11px; fill: var(--muted); }
+.bars text.n { fill: var(--fg); }
+.hoods { list-style: none; padding: 0; margin: 0; }
+.hoods li { padding: 8px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: minmax(0, 1fr) 100px; gap: 2px 10px; align-items: center; }
+.hoods .t { font-weight: 600; text-decoration: none; }
+.hoods .sub, .hoods .next { grid-column: 1 / -1; font-size: 13px; color: var(--muted); }
+.web-list, .for-list { display: none; }
+@media (max-width: 1000px) {
+  .explore { grid-template-columns: minmax(0, 1fr); }
+}
+/* On a phone the map's names and the web's would be too small to read:
+   the map keeps its dots, with the neighbourhoods listed below it, and a
+   book's nearest books become a list. */
+@media (max-width: 700px) {
+  svg text.hood { display: none; }
+  svg.web, .for-drawing { display: none; }
+  .for-list { display: block; }
+  .web-list { display: block; padding-left: 1.4em; margin: 8px 0; }
+  .web-list li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+  .web-list a { display: inline-block; padding: 6px 0; }
+}
+
 .htmx-request { opacity: .6; transition: opacity .2s; }
 
-/* On a phone each row becomes a card: title, then author · length ·
-   availability on one line, then the buttons. */
+/* On a phone a row is two lines: the title, then author · length · when.
+   Every link is at least 44px tall. */
 @media (max-width: 700px) {
+  header { gap: 8px 14px; }
+  .find { order: 3; flex-basis: 100%; max-width: none; }
+  nav { gap: 14px; }
+  nav a { padding: 10px 0; }
   main { padding: 12px; }
-  table.results, .results tbody, .results tr { display: block; }
-  .results thead, .results .narrator, .results td:empty { display: none; }
-  .results tr { padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .results td { display: block; border: none; padding: 1px 0; }
-  .results td.author, .results td.len, .results td.avail, .results td.mine { display: inline; }
-  .results td.len::before, .results td.avail::before, .results td.mine::before { content: " · "; color: var(--muted); }
-  .results td.mine:empty { display: none; }
-  .results .asof { display: inline; }
-  .do { min-width: 0; margin-top: 4px; }
+  .list li { display: block; padding: 10px 0; min-height: 44px; }
+  .list .main { display: inline; }
+  .list .t { display: block; padding: 2px 0; }
+  .list .by::before { content: ""; }
+  .list .len, .list .when { display: inline; text-align: left; }
+  .list .len:not(:empty)::before, .list .when::before { content: " · "; color: var(--muted); }
+  .near li a, .hoods .t { display: inline-block; padding: 8px 0; }
+  button, .button, .menu summary { padding: 10px 14px; }
 }

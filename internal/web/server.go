@@ -1,7 +1,12 @@
-// Package web is recbook's private web app: keyword search, "more like
-// this", recommendations from seeds or from my whole history ("for you"),
-// author pages, the backlog, and a tracker for what I'm listening to. Pages are server-rendered Go
-// templates; htmx swaps in results without full reloads.
+// Package web is recbook's private web app. Its home page, Tonight, lists
+// what I could borrow now: books like the one I finished last, and my
+// backlog. Explore maps the books I've finished into neighbourhoods and
+// shows what reads most like any book. Every book opens a panel saying
+// why it might suit me and what's nearest it, with the tracker for what
+// I'm listening to. Keyword search, "more like this", "for you", author
+// pages, the backlog and my history are pages of their own. Pages are
+// server-rendered Go templates; htmx swaps in results without full
+// reloads.
 //
 // The app never writes the main database. It reads the copy that `build`
 // and the nightly job publish (store.Snapshot), reopening it whenever a
@@ -18,6 +23,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -37,13 +43,26 @@ var staticFiles embed.FS
 
 // pages are the templates that render a whole page; each defines "content"
 // inside the shared layout.
-var pages = []string{"search", "recommend", "foryou", "backlog", "history", "author"}
+var pages = []string{"tonight", "explore", "book", "search", "recommend", "foryou", "backlog", "history", "author"}
 
 // templateFuncs are the helpers templates can call.
 var templateFuncs = template.FuncMap{
 	"markLabel": markLabel,
 	"toneTerms": tone.AxisTerms,
 	"toneMoods": func() []string { return tone.Moods },
+	// moodsOnly lists the moods that aren't also tone terms ("funny" is both).
+	"moodsOnly": func() []string {
+		var out []string
+		for _, m := range tone.Moods {
+			if !slices.Contains(tone.AxisTerms(), m) {
+				out = append(out, m)
+			}
+		}
+		return out
+	},
+	"whenChoices": func() [][2]string { return whenChoices },
+	"lenChoices":  func() [][2]string { return lenChoices },
+	"bookHref":    bookHref,
 	// marks lists the tracker buttons every book gets.
 	"marks": func() []struct{ Kind, Label string } {
 		var out []struct{ Kind, Label string }
@@ -69,6 +88,10 @@ type Server struct {
 	graphMu    sync.Mutex   // guards graph and graphStamp
 	graph      *graph.Graph // the graph view of the copy published at graphStamp
 	graphStamp time.Time
+
+	atlasMu    sync.Mutex // guards atlas and atlasStamp
+	atlas      *mapData   // the map of the copy published at atlasStamp
+	atlasStamp time.Time
 }
 
 // New opens the published copy and the tracker file; uploaded exports go
@@ -97,8 +120,10 @@ func New(ctx context.Context, snapshot, trackerPath, inbox string, languages []s
 // Handler returns the app's routes.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", s.searchPage)
+	mux.HandleFunc("GET /{$}", s.tonightPage)
 	mux.HandleFunc("GET /search", s.searchPage)
+	mux.HandleFunc("GET /explore", s.explorePage)
+	mux.HandleFunc("GET /book/{id}", s.bookPage)
 	mux.HandleFunc("GET /recommend", s.recommendPage)
 	mux.HandleFunc("GET /similar", s.recommendPage)
 	mux.HandleFunc("GET /foryou", s.forYouPage)

@@ -1,7 +1,7 @@
 {{define "content"}}
-<form class="search" action="/search" method="get"
-      hx-get="/search" hx-target="#results" hx-push-url="true" hx-trigger="input delay:300ms, change, submit">
-  <input class="q" type="search" name="q" value="{{.Query}}" placeholder="Title, author, narrator, subject…" autofocus autocomplete="off">
+<form class="search" action="/search" method="get" hx-get="/search" hx-target="#results" hx-push-url="true" hx-trigger="change">
+  <input type="hidden" name="q" value="{{.Search}}">
+  <h1>{{if .Search}}Matches for “{{.Search}}”{{else}}Search the library{{end}}</h1>
   {{template "filters" .Filters}}
 </form>
 <div id="results">{{template "results" .Results}}</div>

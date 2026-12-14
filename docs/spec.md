@@ -375,6 +375,13 @@ Caveats:
 - **Phase 1–3:** CLI only; output a table plus a markdown file per query.
 - **Later:** a small server-rendered htmx page served on the home server over Tailscale. Pick seeds with search-as-you-type over my finished list, toggle the view, use sliders for diversity and max wait.
 
+> **Built differently:** the web app is organised around the questions I come to it with, not around the engine's options (redesigned 2026 Dec, after wireframes of three layouts):
+>
+> - **Tonight** (home): what can I borrow now? An editable sentence sets availability, length and tone; below it, books like the one I finished last (pick another recent finish), then my backlog. Rows carry no buttons: title, author and my relation, length, when.
+> - **A book's panel**, opened from any row (beside the list on a wide screen, over it on a phone): availability and Libby's link, the tracker, why it might suit me in its own facts rather than a score, its blurb, its nearest books, and the trail of books followed to reach it.
+> - **Explore**: where has my reading gone, and what near it haven't I read? `internal/atlas` groups finished books by Louvain communities of their nearest-book graph (content view), names each from its most distinctive BISAC subject, places backlog books by their nearest finished books, and lays the neighbourhoods out as discs, deterministically. The title states the finding (this year's busiest neighbourhoods; one that went quiet). A neighbourhood shows its years, authors, latest finishes and nearest unread books; a book shows its 15 nearest drawn round it, nearer to the middle the more alike, each leading on. Map distance is only a guide; "near" always comes from the vectors.
+> - Not built: diversity and view sliders. The defaults (§8) are the engine's best on the evaluation, and a page of entry points by mood (#29) is left for later.
+
 ## 13. Stack
 
 > **Built differently:** Go with DuckDB (cgo driver), Cobra for the CLI, Ollama for embeddings, htmx for the web app, and systemd user units for the nightly job and the web app. Packages live under `internal/`; the README lists them. The plan below is the original one.

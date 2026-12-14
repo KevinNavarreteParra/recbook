@@ -57,6 +57,7 @@ func newRootCmd() *cobra.Command {
 		newSimilarCmd(g),
 		newForYouCmd(g),
 		newAuthorCmd(g),
+		newMapCmd(g),
 		newEvalCmd(g),
 		newSuiteCmd(g),
 		newServeCmd(g),

@@ -141,7 +141,7 @@ func TestPages(t *testing.T) {
 	ts, _ := app(t)
 
 	home := get(t, ts, "/")
-	if !strings.Contains(home, "From your backlog") || !strings.Contains(home, "The Brothers Karamazov") {
+	if !strings.Contains(home, "From my backlog · ") || !strings.Contains(home, "The Brothers Karamazov") {
 		t.Errorf("the landing page should show the backlog available now:\n%s", home)
 	}
 
@@ -162,7 +162,8 @@ func TestPages(t *testing.T) {
 		t.Error("catalog text must be HTML-escaped")
 	}
 
-	for _, path := range []string{"/recommend", "/backlog", "/history", "/listened", "/static/htmx.min.js", "/seeds?q=tinker"} {
+	for _, path := range []string{"/recommend", "/backlog", "/history", "/listened", "/static/htmx.min.js", "/seeds?q=tinker",
+		"/search", "/foryou", "/explore"} {
 		get(t, ts, path)
 	}
 	if opts := get(t, ts, "/seeds?q=tinker"); !strings.Contains(opts, "on my shelf") {
@@ -206,7 +207,7 @@ func TestRecommendPage(t *testing.T) {
 func TestForYouPage(t *testing.T) {
 	ts, _ := app(t)
 	page := get(t, ts, "/foryou")
-	if !strings.Contains(page, "From the ") || !strings.Contains(page, `<div class="why">like `) {
+	if !strings.Contains(page, "From the ") || !strings.Contains(page, `<span class="why">like `) {
 		t.Errorf("the for-you page should list recommendations, saying why, and what it's from:\n%s", page)
 	}
 	if strings.Contains(page, "El topo") || strings.Contains(page, ">Tinker Tailor Soldier Spy<") {
@@ -220,8 +221,9 @@ func TestForYouPage(t *testing.T) {
 
 func TestAuthorPage(t *testing.T) {
 	ts, _ := app(t)
-	if results := get(t, ts, "/search?q=carre"); !strings.Contains(results, `href="/author?name=John%20le%20Carr%c3%a9"`) {
-		t.Errorf("result rows should link their author:\n%s", results)
+	panel := get(t, ts, "/book/"+bookID(t, get(t, ts, "/search?q=smiley")))
+	if !strings.Contains(panel, `href="/author?name=John%20le%20Carr%c3%a9"`) {
+		t.Errorf("a book's panel should link its author:\n%s", panel)
 	}
 	page := get(t, ts, "/author?name=John+Le+Carre") // any spelling
 	if !strings.Contains(page, "More by John le Carré") || !strings.Contains(page, "Smiley") ||
@@ -240,6 +242,102 @@ func TestAuthorPage(t *testing.T) {
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("an unknown author: %s", resp.Status)
 	}
+}
+
+// bookID is the work id of the first book a page lists.
+func bookID(t *testing.T, page string) string {
+	t.Helper()
+	i := strings.Index(page, `href="/book/`)
+	if i < 0 {
+		t.Fatalf("the page lists no book:\n%s", page)
+	}
+	rest := page[i+len(`href="/book/`):]
+	return rest[:strings.IndexAny(rest, `"?`)]
+}
+
+func TestTonight(t *testing.T) {
+	ts, _ := app(t)
+	page := get(t, ts, "/")
+	// The demo's latest finish is Tinker Tailor Soldier Spy.
+	if !strings.Contains(page, `selected>Tinker Tailor Soldier Spy</option>`) {
+		t.Errorf("Tonight should start from the book I finished last:\n%s", page)
+	}
+	if !strings.Contains(page, "of the 7 backlog books Libby has are free now") {
+		t.Errorf("Tonight should count the backlog Libby has:\n%s", page)
+	}
+	if strings.Contains(page, "~") {
+		t.Errorf("by default Tonight lists only what I can borrow now:\n%s", page)
+	}
+	if !strings.Contains(page, `<option value="now" selected`) && !strings.Contains(page, `<option value="" selected>now</option>`) {
+		t.Errorf("the sentence should show its choices:\n%s", page)
+	}
+
+	whenever := get(t, ts, "/?when=any&len=long")
+	if !strings.Contains(whenever, `<option value="any" selected>whenever</option>`) ||
+		!strings.Contains(whenever, `<option value="long" selected>over 12 hours</option>`) {
+		t.Errorf("the sentence should keep the choices made:\n%s", whenever)
+	}
+	if strings.Contains(whenever, "The Da Vinci Code") { // it runs 10 hours
+		t.Errorf("a length choice should filter both lists:\n%s", whenever)
+	}
+
+	// Like another book, picked from the list.
+	id := bookID(t, get(t, ts, "/search?q=hunt+for+red+october&read=1"))
+	other := get(t, ts, "/?like="+id)
+	if !strings.Contains(other, `selected>The Hunt for Red October</option>`) {
+		t.Errorf("Tonight should be like the book picked:\n%s", other)
+	}
+}
+
+func TestBookPanel(t *testing.T) {
+	ts, _ := app(t)
+	id := bookID(t, get(t, ts, "/search?q=smiley"))
+	from := bookID(t, get(t, ts, "/search?q=tinker+tailor&read=1"))
+
+	page := get(t, ts, "/book/"+id+"?from="+from)
+	for _, want := range []string{"<html", "Smiley", "Borrow in Libby", "Listening", "Nearest books", "Tinker Tailor Soldier Spy</a> ›"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("a book's page should show %q:\n%s", want, page)
+		}
+	}
+	if strings.Contains(page, `class="close"`) {
+		t.Error("a book's own page has nothing to close")
+	}
+	if !strings.Contains(page, "finished 1 other by John le Carré") || !strings.Contains(page, "reads most like") {
+		t.Errorf("a book's panel should say why it might suit me:\n%s", page)
+	}
+
+	panel := get(t, ts, "/book/"+id, "HX-Request", "true")
+	if strings.Contains(panel, "<html") || !strings.Contains(panel, `class="close"`) || !strings.Contains(panel, `hx-target="#book"`) {
+		t.Errorf("an htmx request should get the panel alone, its links opening in the aside:\n%s", panel)
+	}
+
+	resp, err := ts.Client().Get(ts.URL + "/book/999999")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("an unknown book: %s", resp.Status)
+	}
+}
+
+func TestExplore(t *testing.T) {
+	ts, _ := app(t)
+	page := get(t, ts, "/explore")
+	if !strings.Contains(page, `<svg class="map"`) || !strings.Contains(page, "finished books in") {
+		t.Errorf("Explore should draw the map and say what it shows:\n%s", page)
+	}
+	id := bookID(t, get(t, ts, "/search?q=smiley"))
+	web := get(t, ts, "/explore?book="+id)
+	if !strings.Contains(web, `<svg class="web"`) || !strings.Contains(web, "nearest are free now") ||
+		!strings.Contains(web, `href="/explore?book=`) {
+		t.Errorf("a book on Explore should draw its nearest books, each leading on:\n%s", web)
+	}
+	if strings.Contains(web, "El topo") {
+		t.Errorf("Explore should show only recordings in my languages:\n%s", web)
+	}
+	get(t, ts, "/explore?n=0") // no neighbourhoods in so small a shelf: the whole map
 }
 
 func TestTracker(t *testing.T) {

@@ -51,38 +51,29 @@
 {{define "results"}}
 {{if .}}
 {{with .Caption}}<p class="caption">{{.}}</p>{{end}}
-{{if .Rows}}
-<table class="results">
-  <thead><tr><th>Title</th><th>Author</th><th class="narrator">Narrator</th><th>Length</th><th>Available</th><th>Mine</th><th></th></tr></thead>
-  <tbody>
-  {{range .Rows}}
-  <tr>
-    <td class="title">
-      <a href="{{.URL}}" target="_blank" rel="noopener">{{.Title}}</a>
-      {{with .Subtitle}}<div class="sub">{{.}}</div>{{end}}
-      {{with .Tone}}<div class="tone">{{.}}</div>{{end}}
-      {{with .Why}}<div class="why">{{.}}</div>{{end}}
-    </td>
-    <td class="author">{{with .Author}}<a href="/author?name={{.}}">{{.}}</a>{{end}}</td>
-    <td class="narrator">{{.Narrator}}</td>
-    <td class="len nowrap">{{.Length}}</td>
-    <td class="avail nowrap{{if .Available}} now{{end}}">{{.Availability}}{{with .AsOf}} <span class="sub asof">as of {{.}}</span>{{end}}</td>
-    <td class="mine">{{.Mine}}</td>
-    <td class="do">
-      <a class="more" href="/similar?seed={{.WorkID}}{{if $.Classics}}&amp;classics=1{{end}}">More like this</a>
-      {{template "actions" .}}
-    </td>
-  </tr>
-  {{end}}
-  </tbody>
-</table>
-{{else}}
-<p class="empty">{{.Empty}}</p>
-{{end}}
+{{if .Rows}}{{template "list" .Rows}}{{else}}<p class="empty">{{.Empty}}</p>{{end}}
 {{end}}
 {{end}}
 
-{{/* A row's tracker buttons, or its latest mark with an undo. */}}
+{{/* Books as rows: title, author and my relation to it, length, and when
+     I could borrow it. A title opens the book's panel. */}}
+{{define "list"}}
+<ul class="list">
+{{range .}}
+<li>
+  <span class="main">
+    <a class="t" href="{{bookHref "" .WorkID ""}}" hx-get="{{bookHref "" .WorkID ""}}" hx-target="#book" hx-swap="innerHTML show:#book:top">{{.Title}}</a>
+    <span class="by">{{.Author}}{{with .Mine}} · {{.}}{{end}}{{with .Mark}} · <span class="mark">{{markLabel .Kind}}</span>{{end}}</span>
+    {{with .Why}}<span class="why">{{.}}</span>{{end}}
+  </span>
+  <span class="len">{{.Length}}</span>
+  <span class="when{{if .Available}} now{{end}}" title="{{.Availability}}">{{.When}}</span>
+</li>
+{{end}}
+</ul>
+{{end}}
+
+{{/* A book's tracker buttons, or its latest mark with an undo. */}}
 {{define "actions"}}
 <div class="actions">
 {{if .Mark}}
@@ -94,10 +85,52 @@
 {{else}}
   <form hx-post="/mark" hx-target="closest .actions" hx-swap="outerHTML">
     <input type="hidden" name="title_id" value="{{.TitleID}}">
-    {{range marks}}<button name="kind" value="{{.Kind}}">{{.Label}}</button>{{end}}
+    <button name="kind" value="started">Listening</button>
+    <details class="menu">
+      <summary aria-label="More marks">⋯</summary>
+      <div>{{range marks}}{{if ne .Kind "started"}}<button name="kind" value="{{.Kind}}">{{.Label}}</button>{{end}}{{end}}</div>
+    </details>
   </form>
 {{end}}
 </div>
+{{end}}
+
+{{/* One book: what it is, whether I can borrow it, why it might suit me,
+     and what's nearest it. Mode says where its links lead: "" opens books
+     in the page's aside, "page" in a page of their own, "explore" in
+     Explore's web. */}}
+{{define "book-panel"}}
+<article class="panel">
+  {{if eq .Mode ""}}<button type="button" class="close" onclick="this.closest('aside').replaceChildren()" aria-label="Close">×</button>{{end}}
+  {{if .Trail}}<p class="trail">{{range .Trail}}<a href="{{bookHref $.Mode .WorkID .From}}"{{if eq $.Mode ""}} hx-get="{{bookHref "" .WorkID .From}}" hx-target="#book"{{end}}>{{.Title}}</a> › {{end}}<span>{{.Title}}</span></p>{{end}}
+  <h2>{{.Title}}</h2>
+  <p class="meta">{{with .Author}}{{.}}{{end}}{{with .Narrator}} · read by {{.}}{{end}}{{with .Length}} · {{.}}{{end}}</p>
+  <p class="avail{{if .Available}} now{{end}}">{{.Availability}}{{with .AsOf}} <span class="sub">as of {{.}}</span>{{end}}</p>
+  {{if .TitleID}}
+  <div class="buttons">
+    {{with .URL}}<a class="button primary" href="{{.}}" target="_blank" rel="noopener">Borrow in Libby</a>{{end}}
+    {{template "actions" .}}
+  </div>
+  {{end}}
+  {{with .Tone}}<p class="tone">{{.}}</p>{{end}}
+  {{with .Why}}<p class="why">{{range $i, $s := .}}{{if $i}} {{end}}{{$s}}{{end}}</p>{{end}}
+  {{with .Blurb}}<p class="blurb">{{.}}</p>{{end}}
+  {{with .BlurbRest}}<details class="blurb"><summary>more</summary><p>{{.}}</p></details>{{end}}
+  {{if .Near}}
+  <h3>Nearest books</h3>
+  <ul class="near">
+  {{range .Near}}
+    <li><a href="{{bookHref $.Mode .WorkID $.From}}"{{if eq $.Mode ""}} hx-get="{{bookHref "" .WorkID $.From}}" hx-target="#book" hx-swap="innerHTML show:#book:top"{{end}}>{{.Title}}</a>
+      <span class="sub">{{.Author}}{{with .Mine}} · {{.}}{{end}} · <span class="when{{if .Available}} now{{end}}">{{.When}}</span></span></li>
+  {{end}}
+  </ul>
+  {{end}}
+  <p class="links">
+    {{if and .OnMap (ne .Mode "explore")}}<a href="/explore?book={{.WorkID}}">Show these on the map</a> · {{end}}
+    {{with .Author}}<a href="/author?name={{.}}">More by {{.}}</a>{{end}}
+    {{with .Similar}} · <a href="{{.}}">All like it</a>{{end}}
+  </p>
+</article>
 {{end}}
 
 {{define "seed-input"}}

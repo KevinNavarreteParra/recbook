@@ -54,6 +54,7 @@ go run ./cmd/recbook similar --seed "tinker tailor" --tone light,funny   # only 
 go run ./cmd/recbook similar --classics --seed "brothers karamazov" --before 1900   # classics mode
 go run ./cmd/recbook author le carre                 # more by them, and authors like them
 go run ./cmd/recbook foryou --available-now          # from everything I've finished
+go run ./cmd/recbook map --books                      # the neighbourhoods of what I've finished
 
 go run ./cmd/recbook eval                            # how well it ranks books I finished
 go run ./cmd/recbook suite                           # rerun the saved queries; what changed
@@ -208,11 +209,22 @@ and `foryou` and the web app read it with current availability.
 
 ## Web app
 
-`recbook serve` runs a private web app on 127.0.0.1:8484. It has search as
-you type, recommendations from seeds or "more like this", a "for you" list,
-the backlog, a history of what I've started, finished and given up on, and
-a tracker with listening / finished / gave up / want buttons on every book.
-It reads the copy of the database that `build`, `embed` and the nightly job
+`recbook serve` runs a private web app on 127.0.0.1:8484. Its home page,
+**Tonight**, is a sentence I can change ("Books I can borrow *now*, *any
+length*, *any tone*"), then books like the one I finished last (or any
+recent finish), then my backlog, each a short list with a link to the rest.
+**Explore** maps the books I've finished into neighbourhoods of books that
+read alike (`internal/atlas`), with each neighbourhood's finishes by year
+and the nearest books I haven't read; a neighbourhood shows what's in it,
+and a book shows its 15 nearest drawn round it, each a step on to the next.
+Every book opens a panel: whether I can borrow it, Libby's link, the
+tracker (listening, and finished / gave up / want under ⋯), why it might
+suit me in its own facts (my tier, other books by its author I've
+finished, the finished books it reads most like), its blurb, and its
+nearest books, with a trail of the books I followed to get there. The
+header searches the library; "more like this" with several seeds, "for
+you", the whole backlog, author pages and my history of what I've started,
+finished and given up on are pages of their own. It reads the copy of the database that `build`, `embed` and the nightly job
 publish, and writes only `data/tracker.jsonl` and uploaded exports (below),
 which the next build loads like any other source. `make web-install` runs
 it as a sandboxed systemd user service. To reach it over Tailscale, run
@@ -289,6 +301,7 @@ and lists every problem.
 | `wiki` | books from Wikidata, matched to works, and the plots of their Wikipedia articles |
 | `graph` | the graph view: works, authors, series, subjects, narrators and nearest books, walked by personalized PageRank |
 | `nightly` | the night window and GPU guard |
+| `atlas` | the map of what I've finished: neighbourhoods, their names and a layout to draw |
 | `web` | the web app, its tracker and uploads |
 | `demo` | synthetic data for tests and `recbook demo` |
 | `cli` | one file per command |

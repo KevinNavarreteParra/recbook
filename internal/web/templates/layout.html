@@ -5,22 +5,27 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="htmx-config" content='{"allowEval": false, "allowScriptTags": false, "selfRequestsOnly": true}'>
 <title>recbook</title>
+<link rel="icon" href="data:,">
 <link rel="stylesheet" href="/static/app.css">
 <script src="/static/htmx.min.js"></script>
 </head>
 <body>
 <header>
   <a class="brand" href="/">recbook</a>
+  <form class="find" action="/search" method="get" role="search">
+    <input type="search" name="q" value="{{.Search}}" placeholder="Search the library: title, author, narrator, subject" aria-label="Search the library" autocomplete="off">
+  </form>
   <nav>
-    <a href="/"{{if eq .Nav "search"}} aria-current="page"{{end}}>Search</a>
-    <a href="/recommend"{{if eq .Nav "recommend"}} aria-current="page"{{end}}>Recommend</a>
-    <a href="/foryou"{{if eq .Nav "foryou"}} aria-current="page"{{end}}>For you</a>
-    <a href="/backlog"{{if eq .Nav "backlog"}} aria-current="page"{{end}}>Backlog</a>
+    <a href="/"{{if eq .Nav "tonight"}} aria-current="page"{{end}}>Tonight</a>
+    <a href="/explore"{{if eq .Nav "explore"}} aria-current="page"{{end}}>Explore</a>
     <a href="/history"{{if eq .Nav "history"}} aria-current="page"{{end}}>History</a>
   </nav>
 </header>
+<div class="page">
 <main>
 {{template "content" .}}
 </main>
+<aside id="book" aria-live="polite"></aside>
+</div>
 </body>
 </html>{{end}}

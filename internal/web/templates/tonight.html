@@ -1,0 +1,30 @@
+{{define "content"}}
+{{with .Extra}}
+<form class="tonight" action="/" method="get" hx-get="/" hx-target="main" hx-select="main" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change" hx-disinherit="*">
+  <h1 class="sentence">Books I can borrow
+    <select name="when" aria-label="when">{{range whenChoices}}<option value="{{index . 0}}"{{if eq (index . 0) $.Extra.When}} selected{{end}}>{{index . 1}}</option>{{end}}</select>,
+    <select name="len" aria-label="length">{{range lenChoices}}<option value="{{index . 0}}"{{if eq (index . 0) $.Extra.Len}} selected{{end}}>{{index . 1}}</option>{{end}}</select>,
+    <select name="tone" aria-label="tone or mood">
+      <option value="">any tone</option>
+      <optgroup label="tone">{{range toneTerms}}<option value="{{.}}"{{if eq . $.Extra.Tone}} selected{{end}}>{{.}}</option>{{end}}</optgroup>
+      <optgroup label="mood">{{range moodsOnly}}<option value="{{.}}"{{if eq . $.Extra.Tone}} selected{{end}}>{{.}}</option>{{end}}</optgroup>
+    </select>
+  </h1>
+  <p class="caption">{{.Stats}}</p>
+
+  {{with .Like}}
+  <section>
+    <h2>Like <select name="like" aria-label="a book I finished lately">{{range .Recent}}<option value="{{.ID}}"{{if eq .ID $.Extra.Like.Seed}} selected{{end}}>{{.Title}}</option>{{end}}</select></h2>
+    {{if .Rows}}{{template "list" .Rows}}{{else}}<p class="empty">{{.Empty}}</p>{{end}}
+    {{with .All}}<p class="more"><a href="{{.}}">More like it →</a></p>{{end}}
+  </section>
+  {{end}}
+
+  <section>
+    <h2>{{.Backlog.Heading}}</h2>
+    {{if .Backlog.Rows}}{{template "list" .Backlog.Rows}}{{else}}<p class="empty">{{.Backlog.Empty}}</p>{{end}}
+    {{with .Backlog.Links}}<p class="more">{{range $i, $l := .}}{{if $i}} · {{end}}{{if $l.Href}}<a href="{{$l.Href}}">{{$l.Text}}</a>{{else}}<span>{{$l.Text}}</span>{{end}}{{end}}</p>{{end}}
+  </section>
+</form>
+{{end}}
+{{end}}

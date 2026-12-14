@@ -1,0 +1,69 @@
+{{define "content"}}
+{{with .Extra}}
+<div class="explore">
+<section class="figure">
+  <p class="question">{{.Question}}</p>
+  <h1>{{.Title}}</h1>
+  {{with .Sub}}<p class="caption">{{.}}</p>{{end}}
+
+  {{if .Web}}
+  {{$w := .Web}}
+  <p class="caption for-drawing">The nearer a book sits to the middle, the more its description reads like this one's. Grey books I've finished; green ones the library can lend now, rings after a wait. Pick one to go on from it.</p>
+  <p class="caption for-list">Nearest first: the books whose descriptions read most like this one's. Pick one to go on from it.</p>
+  <svg class="web" viewBox="0 0 {{.W}} {{printf "%.0f" .H}}" role="img" aria-label="The books nearest {{$w.Title}}">
+    {{range $w.Nodes}}<line class="spoke" x1="{{printf "%.1f" $w.X}}" y1="{{printf "%.1f" $w.Y}}" x2="{{printf "%.1f" .X}}" y2="{{printf "%.1f" .Y}}" stroke-width="{{printf "%.1f" .Width}}"/>{{end}}
+    {{range $w.Nodes}}<a href="{{.Href}}"><circle class="{{.Class}}" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="10"><title>{{.Title}}</title></circle><text x="{{printf "%.1f" .LX}}" y="{{printf "%.1f" .LY}}" text-anchor="{{.Anchor}}">{{.Label}}</text></a>{{end}}
+    <circle class="centre" cx="{{printf "%.1f" $w.X}}" cy="{{printf "%.1f" $w.Y}}" r="13"/>
+  </svg>
+  <ol class="web-list">
+    {{range $w.Nodes}}<li><a href="{{.Href}}">{{.Label}}</a> <span class="sub">{{if eq .Class "finished"}}finished{{else if eq .Class "free"}}<span class="now">free now</span>{{else}}after a wait{{end}}</span></li>{{end}}
+  </ol>
+  <p class="more"><a href="/explore">Back to the map</a></p>
+  {{else if .Dots}}
+  <p class="caption">Each dot is a book. Grey ones I've finished; green ones are backlog books the library can lend now, rings ones with a wait. Books that read alike sit together; pick a name to see a neighbourhood, or a dot to see what reads most like it.</p>
+  <svg class="map" viewBox="0 0 {{.W}} {{printf "%.0f" .H}}" role="img" aria-label="A map of the books I've finished, in neighbourhoods">
+    {{range .Dots}}<a href="{{.Href}}"><circle class="{{.Class}}" cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .Y}}" r="{{.R}}"><title>{{.Title}}</title></circle></a>{{end}}
+    {{range .Labels}}{{$x := .X}}<a href="{{.Href}}"><text class="hood{{if .Picked}} picked{{end}}" x="{{printf "%.1f" .X}}" y="{{printf "%.1f" .Y}}" text-anchor="middle">{{range $i, $l := .Lines}}<tspan x="{{printf "%.1f" $x}}"{{if $i}} dy="26"{{end}}>{{$l}}</tspan>{{end}}</text></a>{{end}}
+  </svg>
+  {{if $.Extra.Hood}}<p class="more"><a href="/explore">Back to all neighbourhoods</a></p>{{end}}
+  {{else}}
+  <p class="empty">{{.Empty}}</p>
+  {{end}}
+</section>
+
+<section class="side">
+  {{with .Book}}{{template "book-panel" .}}{{end}}
+
+  {{with .Hood}}
+  <h2>{{.Name}}</h2>
+  <p class="caption">{{.Counts}}</p>
+  <svg class="bars" viewBox="0 -18 300 100" aria-label="Books finished each year">
+    {{range .Bars}}<rect class="{{if .Current}}current{{end}}" x="{{printf "%.1f" .X}}" y="{{printf "%.1f" .Y}}" width="{{printf "%.1f" .W}}" height="{{printf "%.1f" .H}}"><title>{{.Year}}: {{.N}}</title></rect>
+    <text x="{{printf "%.1f" .X}}" y="78">{{.Year}}</text>{{if .N}}<text class="n" x="{{printf "%.1f" .X}}" y="{{printf "%.1f" .Y}}" dy="-3">{{.N}}</text>{{end}}{{end}}
+  </svg>
+  <p class="caption">Books finished each year; this year in blue.</p>
+  {{with .Authors}}<p>Most read: {{.}}</p>{{end}}
+  {{with .Latest}}<h3>Latest finished</h3><ul class="near">{{range .}}<li><a href="{{.Href}}">{{.Title}}</a> <span class="sub">{{.Author}}{{with .Note}} · {{.}}{{end}}</span></li>{{end}}</ul>{{end}}
+  {{with .Free}}<h3>On my backlog, free now</h3><ul class="near">{{range .}}<li><a href="{{.Href}}">{{.Title}}</a> <span class="sub">{{.Author}}</span></li>{{end}}</ul>{{end}}
+  {{with .Next}}<h3>Nearest I haven't read, free now</h3><ul class="near">{{range .}}<li><a href="/explore?book={{.WorkID}}">{{.Title}}</a> <span class="sub">{{.Author}}{{if .Backlog}} · backlog{{end}}</span></li>{{end}}</ul>{{end}}
+  {{end}}
+
+  {{if .Hoods}}
+  <h2>Where to go next</h2>
+  <p class="caption">Bars are books finished each year, {{index .Years 0}}–{{index .Years 5}}; this year in blue.</p>
+  <ul class="hoods">
+  {{range .Hoods}}
+    <li>
+      <a class="t" href="{{.Href}}">{{.Name}}</a>
+      <svg class="spark" viewBox="0 0 100 24" width="100" height="24" aria-hidden="true">{{range .Bars}}<rect class="{{if .Current}}current{{end}}" x="{{printf "%.1f" .X}}" y="{{printf "%.1f" .Y}}" width="{{printf "%.1f" .W}}" height="{{printf "%.1f" .H}}"><title>{{.Year}}: {{.N}}</title></rect>{{end}}</svg>
+      <span class="sub">{{.Finished}} finished{{if .Free}} · {{.Free}} on my backlog free now{{end}}</span>
+      {{with .Next}}<span class="next">Nearest unread, free now: <a href="/explore?book={{.WorkID}}">{{.Title}}</a></span>{{end}}
+    </li>
+  {{end}}
+  </ul>
+  <p class="more"><a href="/foryou">For you: from everything I've finished →</a></p>
+  {{end}}
+</section>
+</div>
+{{end}}
+{{end}}
